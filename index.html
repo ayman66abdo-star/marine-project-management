@@ -1733,30 +1733,30 @@
       }
 
       function openNewWorkerModal(p) {
-        openModal('حفظ عامل جديد في سجل المشروع', `<form id="wf" class="space-y-3"><input name="companyId" required dir="ltr" placeholder="Company ID (مثال: EMP-1005)" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono"/><input name="name" required placeholder="اسم العامل الكامل" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="role" required placeholder="المهنة / التخصص" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>${isAdmin() ? `<input name="dailyRate" type="number" step="1" required placeholder="اليومية (${esc(db.currency)})" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>` : ''}<button class="marine-btn w-full py-2 rounded-xl font-bold cursor-pointer">حفظ العامل</button></form>`);
-        document.getElementById('wf').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); const cid = String(fd.get('companyId')).trim(); p.workers.push({ id: `w-${Date.now()}`, companyId: cid, name: String(fd.get('name')).trim(), role: String(fd.get('role')).trim(), dailyRate: parseFloat(fd.get('dailyRate')) || 150 }); saveDB(); closeModal(); renderAll(); toast(`تم حفظ العامل (${cid})`); };
+        openModal(L('حفظ عامل جديد في سجل المشروع', 'Save New Worker to Project Registry'), `<form id="wf" class="space-y-3"><input name="companyId" required dir="ltr" placeholder="${L('Company ID (مثال: EMP-1005)', 'Company ID (e.g. EMP-1005)')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono"/><input name="name" required placeholder="${L('اسم العامل الكامل', 'Worker Full Name')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="role" required placeholder="${L('المهنة / التخصص', 'Trade / Role')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>${isAdmin() ? `<input name="dailyRate" type="number" step="1" required placeholder="${L(`اليومية (${esc(db.currency)})`, `Daily Rate (${esc(db.currency)})`)}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>` : ''}<button class="marine-btn w-full py-2 rounded-xl font-bold cursor-pointer">${L('حفظ العامل', 'Save Worker')}</button></form>`);
+        document.getElementById('wf').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); const cid = String(fd.get('companyId')).trim(); p.workers.push({ id: `w-${Date.now()}`, companyId: cid, name: String(fd.get('name')).trim(), role: String(fd.get('role')).trim(), dailyRate: parseFloat(fd.get('dailyRate')) || 150 }); saveDB(); closeModal(); renderAll(); toast(L(`تم حفظ العامل (${cid})`, `Worker saved (${cid})`)); };
       }
 
       function openLogLaborModal(p) {
         if (!p.workers.length) return openNewWorkerModal(p);
         let photoUrl = '', photoStamp = '';
-        openModal('تسجيل حضور عامل بصورة مختومة', `
+        openModal(L('تسجيل حضور عامل بصورة مختومة', 'Log Worker Attendance (Stamped Photo)'), `
           <form id="llf" class="space-y-3 text-xs sm:text-sm">
             <select id="llWorkerSel" name="workerId" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]">${p.workers.map(w => `<option value="${esc(w.id)}">${esc(w.name)}${w.companyId ? ` (${esc(w.companyId)})` : ''} — ${esc(w.role)}</option>`).join('')}</select>
-            <div class="grid grid-cols-2 gap-2"><input name="date" type="date" value="${today()}" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="days" type="number" step="0.25" min="0.25" value="1" placeholder="عدد الأيام" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/></div>
-            <button id="btnSnapWorker" type="button" class="w-full py-2.5 rounded-xl border-2 border-dashed border-[#2563eb] text-[#2563eb] font-bold cursor-pointer">التقاط صورة العامل بختم التاريخ والوقت</button>
+            <div class="grid grid-cols-2 gap-2"><input name="date" type="date" value="${today()}" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="days" type="number" step="0.25" min="0.25" value="1" placeholder="${L('عدد الأيام', 'Days')}" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/></div>
+            <button id="btnSnapWorker" type="button" class="w-full py-2.5 rounded-xl border-2 border-dashed border-[#2563eb] text-[#2563eb] font-bold cursor-pointer">${L('التقاط صورة العامل بختم التاريخ والوقت', 'Capture Worker Photo with Date & Time Stamp')}</button>
             <div id="llPhotoPrev" class="hidden"><img id="llPhotoImg" class="w-full max-h-52 object-cover rounded-xl"/></div>
-            <button type="submit" class="marine-btn w-full py-2.5 rounded-xl font-bold cursor-pointer">حفظ وإرسال للإدارة</button>
+            <button type="submit" class="marine-btn w-full py-2.5 rounded-xl font-bold cursor-pointer">${L('حفظ وإرسال للإدارة', 'Save & Send to Management')}</button>
           </form>
         `);
         document.getElementById('btnSnapWorker').onclick = () => {
           const w = p.workers.find(x => x.id === document.getElementById('llWorkerSel').value);
           const idTag = w?.companyId ? ` | ID: ${w.companyId}` : '';
-          ui.pendingCameraCb = (file) => stampPhotoFile(file, `العامل: ${w?.name || ''}${idTag} — ${p.name}`, 'Marine project management', (u, s) => {
+          ui.pendingCameraCb = (file) => stampPhotoFile(file, `${L('العامل', 'Worker')}: ${w?.name || ''}${idTag} — ${p.name}`, 'Marine project management', (u, s) => {
             photoUrl = u; photoStamp = s;
             document.getElementById('llPhotoImg').src = u;
             document.getElementById('llPhotoPrev').classList.remove('hidden');
-            toast('تم ختم الصورة بالوقت والتاريخ');
+            toast(L('تم ختم الصورة بالوقت والتاريخ', 'Photo stamped with date & time'));
           });
           document.getElementById('cameraStampInput').click();
         };
@@ -1767,25 +1767,25 @@
           const days = parseFloat(fd.get('days')) || 1;
           const total = days * Number(w.dailyRate || 0);
           p.laborLogs.unshift({ id: `ll-${Date.now()}`, date: fd.get('date'), workerId: w.id, companyId: w.companyId || '', workerName: w.name, role: w.role, days, dailyRate: w.dailyRate, totalCost: total, engineerName: session.fullName, photoDataUrl: photoUrl, photoTimestamp: photoStamp });
-          notify('labor', `حضور عامل — ${p.name}`, `سجّل ${session.fullName} حضور «${w.name}»${w.companyId ? ` (${w.companyId})` : ''} ${photoUrl ? '(موثّق بصورة)' : ''}.`, 'labor', p.id);
-          saveDB(); closeModal(); renderAll(); toast('تم تسجيل حضور العامل');
+          notify('labor', L(`حضور عامل — ${p.name}`, `Worker Attendance — ${p.name}`), L(`سجّل ${session.fullName} حضور «${w.name}»${w.companyId ? ` (${w.companyId})` : ''} ${photoUrl ? '(موثّق بصورة)' : ''}.`, `${session.fullName} logged "${w.name}"${w.companyId ? ` (${w.companyId})` : ''} ${photoUrl ? '(photo verified)' : ''}.`), 'labor', p.id);
+          saveDB(); closeModal(); renderAll(); toast(L('تم تسجيل حضور العامل', 'Worker attendance logged'));
         };
       }
 
       function openAddActivityModal(p) {
         const photos = [];
-        openModal('تسجيل نشاط وأعمال جارية بالصور', `
+        openModal(L('تسجيل نشاط وأعمال جارية بالصور', 'Log Ongoing Activity with Photos'), `
           <form id="af" class="space-y-3 text-xs sm:text-sm">
-            <input name="activityName" required placeholder="اسم النشاط (Concrete repair / Thorma joint)" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>
-            <input name="location" required placeholder="الموقع (مثال: Pier P2)" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>
-            <textarea name="description" rows="3" required placeholder="وصف الأعمال التي تمت..." class="w-full p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"></textarea>
-            <button id="btnSnapAct" type="button" class="w-full py-2 rounded-xl border-2 border-dashed border-[#2563eb] text-[#2563eb] font-bold cursor-pointer">+ إرفاق صورة موقعية للنشاط</button>
+            <input name="activityName" required placeholder="${L('اسم النشاط (Concrete repair / Thorma joint)', 'Activity Name (Concrete repair / Thorma joint)')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>
+            <input name="location" required placeholder="${L('الموقع (مثال: Pier P2)', 'Location (e.g. Pier P2)')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>
+            <textarea name="description" rows="3" required placeholder="${L('وصف الأعمال التي تمت...', 'Description of work performed...')}" class="w-full p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"></textarea>
+            <button id="btnSnapAct" type="button" class="w-full py-2 rounded-xl border-2 border-dashed border-[#2563eb] text-[#2563eb] font-bold cursor-pointer">${L('+ إرفاق صورة موقعية للنشاط', '+ Attach Site Activity Photo')}</button>
             <div id="actPrev" class="flex flex-wrap gap-2"></div>
-            <button type="submit" class="marine-btn w-full py-2.5 rounded-xl font-bold cursor-pointer">حفظ وإرسال النشاط</button>
+            <button type="submit" class="marine-btn w-full py-2.5 rounded-xl font-bold cursor-pointer">${L('حفظ وإرسال النشاط', 'Save & Submit Activity')}</button>
           </form>
         `);
         document.getElementById('btnSnapAct').onclick = () => {
-          ui.pendingCameraCb = (file) => stampPhotoFile(file, `نشاط موقعي — ${p.name}`, session.fullName, (u) => {
+          ui.pendingCameraCb = (file) => stampPhotoFile(file, `${L('نشاط موقعي', 'Site Activity')} — ${p.name}`, session.fullName, (u) => {
             photos.push(u);
             document.getElementById('actPrev').innerHTML = photos.map(x => `<img src="${x}" class="w-20 h-16 object-cover rounded-lg"/>`).join('');
           });
@@ -1794,42 +1794,42 @@
         document.getElementById('af').onsubmit = (e) => {
           e.preventDefault(); const fd = new FormData(e.target);
           p.activityLogs.unshift({ id: `ac-${Date.now()}`, date: today(), activityName: fd.get('activityName'), location: fd.get('location'), description: fd.get('description'), engineerName: session.fullName, photos });
-          notify('act', `نشاط جديد — ${p.name}`, `سجّل ${session.fullName} نشاط «${fd.get('activityName')}».`, 'activities', p.id);
-          saveDB(); closeModal(); renderAll(); toast('تم حفظ النشاط');
+          notify('act', L(`نشاط جديد — ${p.name}`, `New Activity — ${p.name}`), L(`سجّل ${session.fullName} نشاط «${fd.get('activityName')}».`, `${session.fullName} logged activity "${fd.get('activityName')}".`), 'activities', p.id);
+          saveDB(); closeModal(); renderAll(); toast(L('تم حفظ النشاط', 'Activity saved'));
         };
       }
 
       function openLogMaterialModal(p) {
         if (!p.materialsCatalog.length) return openCatalogModal(p);
-        openModal('تسجيل مادة مستخدمة', `<form id="mlf" class="space-y-3 text-sm"><select name="materialId" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]">${p.materialsCatalog.map(m => `<option value="${esc(m.id)}">${esc(m.name)} (${esc(m.unit)})</option>`).join('')}</select><input name="qty" type="number" step="0.01" min="0.01" required placeholder="الكمية المستخدمة" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="notes" placeholder="ملاحظات / الموقع" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><button class="marine-btn w-full py-2.5 rounded-xl font-bold cursor-pointer">حفظ</button></form>`);
-        document.getElementById('mlf').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); const m = p.materialsCatalog.find(x => x.id === fd.get('materialId')); const qty = parseFloat(fd.get('qty')) || 0; const cost = qty * Number(m.unitCost || 0); p.materialLogs.unshift({ id: `ml-${Date.now()}`, date: today(), materialId: m.id, name: m.name, unit: m.unit, qty, unitCost: m.unitCost, totalCost: cost, engineerName: session.fullName, notes: fd.get('notes') || '' }); notify('mat', `استهلاك مواد — ${p.name}`, `${session.fullName} استخدم ${qty} ${m.unit} من ${m.name}.`, 'materials', p.id); saveDB(); closeModal(); renderAll(); toast('تم تسجيل المادة'); };
+        openModal(L('تسجيل مادة مستخدمة', 'Log Used Material'), `<form id="mlf" class="space-y-3 text-sm"><select name="materialId" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]">${p.materialsCatalog.map(m => `<option value="${esc(m.id)}">${esc(m.name)} (${esc(m.unit)})</option>`).join('')}</select><input name="qty" type="number" step="0.01" min="0.01" required placeholder="${L('الكمية المستخدمة', 'Quantity Used')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="notes" placeholder="${L('ملاحظات / الموقع', 'Notes / Location')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><button class="marine-btn w-full py-2.5 rounded-xl font-bold cursor-pointer">${L('حفظ', 'Save')}</button></form>`);
+        document.getElementById('mlf').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); const m = p.materialsCatalog.find(x => x.id === fd.get('materialId')); const qty = parseFloat(fd.get('qty')) || 0; const cost = qty * Number(m.unitCost || 0); p.materialLogs.unshift({ id: `ml-${Date.now()}`, date: today(), materialId: m.id, name: m.name, unit: m.unit, qty, unitCost: m.unitCost, totalCost: cost, engineerName: session.fullName, notes: fd.get('notes') || '' }); notify('mat', L(`استهلاك مواد — ${p.name}`, `Material Usage — ${p.name}`), L(`${session.fullName} استخدم ${qty} ${m.unit} من ${m.name}.`, `${session.fullName} used ${qty} ${m.unit} of ${m.name}.`), 'materials', p.id); saveDB(); closeModal(); renderAll(); toast(L('تم تسجيل المادة', 'Material logged')); };
       }
 
       function openCatalogModal(p) {
-        openModal('إدارة أصناف وأسعار المواد', `<div class="space-y-3"><form id="cf" class="grid grid-cols-3 gap-2"><input name="name" required placeholder="اسم المادة" class="col-span-3 px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="unit" required placeholder="الوحدة" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="unitCost" type="number" step="0.01" required placeholder="سعر الوحدة" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><button class="marine-btn rounded-lg text-xs font-bold cursor-pointer">+ إضافة</button></form><div class="divide-y divide-[var(--border)] text-xs">${p.materialsCatalog.map(m => `<div class="py-2 flex justify-between"><span>${esc(m.name)} (${esc(m.unit)})</span><span class="font-bold tabular-nums">${money(m.unitCost)}</span></div>`).join('')}</div></div>`);
-        document.getElementById('cf').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); p.materialsCatalog.push({ id: `mat-${Date.now()}`, name: fd.get('name'), unit: fd.get('unit'), unitCost: parseFloat(fd.get('unitCost')) || 0, stockQty: 0 }); saveDB(); openCatalogModal(p); toast('تمت الإضافة'); };
+        openModal(L('إدارة أصناف وأسعار المواد', 'Manage Materials Catalog & Prices'), `<div class="space-y-3"><form id="cf" class="grid grid-cols-3 gap-2"><input name="name" required placeholder="${L('اسم المادة', 'Material Name')}" class="col-span-3 px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="unit" required placeholder="${L('الوحدة', 'Unit')}" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="unitCost" type="number" step="0.01" required placeholder="${L('سعر الوحدة', 'Unit Cost')}" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><button class="marine-btn rounded-lg text-xs font-bold cursor-pointer">${L('+ إضافة', '+ Add')}</button></form><div class="divide-y divide-[var(--border)] text-xs">${p.materialsCatalog.map(m => `<div class="py-2 flex justify-between"><span>${esc(m.name)} (${esc(m.unit)})</span><span class="font-bold tabular-nums">${money(m.unitCost)}</span></div>`).join('')}</div></div>`);
+        document.getElementById('cf').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); p.materialsCatalog.push({ id: `mat-${Date.now()}`, name: fd.get('name'), unit: fd.get('unit'), unitCost: parseFloat(fd.get('unitCost')) || 0, stockQty: 0 }); saveDB(); openCatalogModal(p); toast(L('تمت الإضافة', 'Item added')); };
       }
 
       function openLogEquipModal(p) {
         let photoUrl = '', photoStamp = '';
-        openModal('تسجيل معدة مستخدمة بصورة موقعية', `
+        openModal(L('تسجيل معدة مستخدمة بصورة موقعية', 'Log Equipment with Site Photo'), `
           <form id="eqf" class="space-y-3 text-xs sm:text-sm">
-            <input name="equipName" required placeholder="اسم/نوع المعدة (مثال: Manlift 20m)" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>
+            <input name="equipName" required placeholder="${L('اسم/نوع المعدة (مثال: Manlift 20m)', 'Equipment Name / Type (e.g. Manlift 20m)')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>
             <select name="ownership" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]">
-              <option value="external">إيجار خارجي (مورد خارج الشركة)</option>
-              <option value="company">ملك الشركة (إيجار داخلي بتكلفة أقل)</option>
+              <option value="external">${L('إيجار خارجي (مورد خارج الشركة)', 'External Rental (outside supplier)')}</option>
+              <option value="company">${L('ملك الشركة (إيجار داخلي بتكلفة أقل)', 'Company Owned (internal lower rate)')}</option>
             </select>
             <div class="grid grid-cols-2 gap-2">
-              <input name="days" type="number" step="0.25" min="0.25" value="1" placeholder="عدد الأيام" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>
-              ${isAdmin() ? `<input name="dailyCost" type="number" step="1" required placeholder="التكلفة اليومية (${esc(db.currency)})" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>` : `<div class="px-3 py-2 rounded-lg surface-subtle text-xs text-[var(--muted-foreground)] flex items-center">التكلفة تُحدد من الإدارة</div>`}
+              <input name="days" type="number" step="0.25" min="0.25" value="1" placeholder="${L('عدد الأيام', 'Days')}" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>
+              ${isAdmin() ? `<input name="dailyCost" type="number" step="1" required placeholder="${L(`التكلفة اليومية (${esc(db.currency)})`, `Daily Cost (${esc(db.currency)})`)}" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>` : `<div class="px-3 py-2 rounded-lg surface-subtle text-xs text-[var(--muted-foreground)] flex items-center">${L('التكلفة تُحدد من الإدارة', 'Cost set by Management')}</div>`}
             </div>
-            <button id="btnSnapEq" type="button" class="w-full py-2 rounded-xl border-2 border-dashed border-[#2563eb] text-[#2563eb] font-bold cursor-pointer">التقاط صورة المعدة بالتاريخ والوقت</button>
+            <button id="btnSnapEq" type="button" class="w-full py-2 rounded-xl border-2 border-dashed border-[#2563eb] text-[#2563eb] font-bold cursor-pointer">${L('التقاط صورة المعدة بالتاريخ والوقت', 'Capture Equipment Photo (Date & Time)')}</button>
             <div id="eqPrev" class="hidden"><img id="eqImg" class="w-full max-h-48 object-cover rounded-xl"/></div>
-            <button type="submit" class="marine-btn w-full py-2.5 rounded-xl font-bold cursor-pointer">حفظ المعدة</button>
+            <button type="submit" class="marine-btn w-full py-2.5 rounded-xl font-bold cursor-pointer">${L('حفظ المعدة', 'Save Equipment')}</button>
           </form>
         `);
         document.getElementById('btnSnapEq').onclick = () => {
-          ui.pendingCameraCb = (file) => stampPhotoFile(file, `معدة موقعية — ${p.name}`, session.fullName, (u, s) => {
+          ui.pendingCameraCb = (file) => stampPhotoFile(file, `${L('معدة موقعية', 'Site Equipment')} — ${p.name}`, session.fullName, (u, s) => {
             photoUrl = u; photoStamp = s; document.getElementById('eqImg').src = u; document.getElementById('eqPrev').classList.remove('hidden');
           });
           document.getElementById('cameraStampInput').click();
@@ -1838,36 +1838,36 @@
           e.preventDefault(); const fd = new FormData(e.target);
           const own = fd.get('ownership'), days = parseFloat(fd.get('days')) || 1;
           const daily = parseFloat(fd.get('dailyCost')) || (own === 'company' ? 220 : 850);
-          p.equipmentLogs.unshift({ id: `el-${Date.now()}`, date: today(), equipName: fd.get('equipName'), ownership: own, ownershipLabel: own === 'company' ? 'ملك الشركة (إيجار داخلي)' : 'إيجار خارجي', days, dailyCost: daily, totalCost: days * daily, engineerName: session.fullName, photoDataUrl: photoUrl, photoTimestamp: photoStamp });
-          notify('eq', `تسجيل معدة — ${p.name}`, `سجّل ${session.fullName} معدة «${fd.get('equipName')}».`, 'equipment', p.id);
-          saveDB(); closeModal(); renderAll(); toast('تم تسجيل المعدة');
+          p.equipmentLogs.unshift({ id: `el-${Date.now()}`, date: today(), equipName: fd.get('equipName'), ownership: own, ownershipLabel: own === 'company' ? L('ملك الشركة (إيجار داخلي)', 'Company Owned (Internal)') : L('إيجار خارجي', 'External Rental'), days, dailyCost: daily, totalCost: days * daily, engineerName: session.fullName, photoDataUrl: photoUrl, photoTimestamp: photoStamp });
+          notify('eq', L(`تسجيل معدة — ${p.name}`, `Equipment Logged — ${p.name}`), L(`سجّل ${session.fullName} معدة «${fd.get('equipName')}».`, `${session.fullName} logged equipment "${fd.get('equipName')}".`), 'equipment', p.id);
+          saveDB(); closeModal(); renderAll(); toast(L('تم تسجيل المعدة', 'Equipment saved'));
         };
       }
 
       function openRequestEquipModal(p) {
-        openModal(`طلب معدة جديدة — ${p.name}`, `<form id="rqf" class="space-y-3 text-sm"><input name="equipName" required placeholder="نوع المعدة المطلوبة (مثال: Crane 50T / Manlift)" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="location" required placeholder="الموقع الذي ستعمل فيه" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="durationDays" type="number" min="1" required placeholder="المدة بالأيام" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><textarea name="notes" rows="2" placeholder="ملاحظات إضافية..." class="w-full p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"></textarea><button class="marine-btn w-full py-2.5 rounded-xl font-bold cursor-pointer">إرسال الطلب للإدارة</button></form>`);
-        document.getElementById('rqf').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); p.equipmentRequests.unshift({ id: `er-${Date.now()}`, date: today(), equipName: fd.get('equipName'), location: fd.get('location'), durationDays: parseInt(fd.get('durationDays')) || 1, notes: fd.get('notes') || '', requestedBy: session.fullName, status: 'pending', assignedOwnership: '' }); notify('eq_req', `طلب معدة جديد — ${p.name}`, `طلب ${session.fullName} «${fd.get('equipName')}» لموقع ${fd.get('location')} لمدة ${fd.get('durationDays')} أيام.`, 'eq_requests', p.id); saveDB(); closeModal(); renderAll(); toast('تم إرسال طلب المعدة وإشعار الإدارة'); };
+        openModal(L(`طلب معدة جديدة — ${p.name}`, `Request New Equipment — ${p.name}`), `<form id="rqf" class="space-y-3 text-sm"><input name="equipName" required placeholder="${L('نوع المعدة المطلوبة (مثال: Crane 50T / Manlift)', 'Required Equipment Type (e.g. Crane 50T / Manlift)')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="location" required placeholder="${L('الموقع الذي ستعمل فيه', 'Working Location')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="durationDays" type="number" min="1" required placeholder="${L('المدة بالأيام', 'Duration (Days)')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><textarea name="notes" rows="2" placeholder="${L('ملاحظات إضافية...', 'Additional notes...')}" class="w-full p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"></textarea><button class="marine-btn w-full py-2.5 rounded-xl font-bold cursor-pointer">${L('إرسال الطلب للإدارة', 'Send Request to Management')}</button></form>`);
+        document.getElementById('rqf').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); p.equipmentRequests.unshift({ id: `er-${Date.now()}`, date: today(), equipName: fd.get('equipName'), location: fd.get('location'), durationDays: parseInt(fd.get('durationDays')) || 1, notes: fd.get('notes') || '', requestedBy: session.fullName, status: 'pending', assignedOwnership: '' }); notify('eq_req', L(`طلب معدة جديد — ${p.name}`, `New Equipment Request — ${p.name}`), L(`طلب ${session.fullName} «${fd.get('equipName')}» لموقع ${fd.get('location')} لمدة ${fd.get('durationDays')} أيام.`, `${session.fullName} requested "${fd.get('equipName')}" for ${fd.get('location')} (${fd.get('durationDays')} days).`), 'eq_requests', p.id); saveDB(); closeModal(); renderAll(); toast(L('تم إرسال طلب المعدة وإشعار الإدارة', 'Equipment request sent to Management')); };
       }
 
       function openLogCompletedModal(p) {
         if (!p.boqItems.length) return openBoqModal(p);
-        openModal('تسجيل عمل منجز (BOQ)', `<form id="clf" class="space-y-3 text-sm"><select name="boqId" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]">${p.boqItems.map(b => `<option value="${esc(b.id)}">${esc(b.code)} — ${esc(b.title)} (${esc(b.unit)})</option>`).join('')}</select><input name="qty" type="number" step="0.01" min="0.01" required placeholder="الكمية المنجزة" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="notes" placeholder="ملاحظات / الموقع" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><button class="marine-btn w-full py-2.5 rounded-xl font-bold cursor-pointer">حفظ العمل المنجز</button></form>`);
-        document.getElementById('clf').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); const b = p.boqItems.find(x => x.id === fd.get('boqId')); const qty = parseFloat(fd.get('qty')) || 0; p.completedLogs.unshift({ id: `cl-${Date.now()}`, date: today(), boqId: b.id, code: b.code, title: b.title, unit: b.unit, qty, unitPrice: b.unitPrice, totalRevenue: qty * Number(b.unitPrice || 0), engineerName: session.fullName, notes: fd.get('notes') || '' }); notify('boq', `عمل منجز — ${p.name}`, `سجّل ${session.fullName} إنجاز ${qty} ${b.unit} من ${b.code}.`, 'completed', p.id); saveDB(); closeModal(); renderAll(); toast('تم تسجيل العمل المنجز'); };
+        openModal(L('تسجيل عمل منجز (BOQ)', 'Log Completed Work (BOQ)'), `<form id="clf" class="space-y-3 text-sm"><select name="boqId" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]">${p.boqItems.map(b => `<option value="${esc(b.id)}">${esc(b.code)} — ${esc(b.title)} (${esc(b.unit)})</option>`).join('')}</select><input name="qty" type="number" step="0.01" min="0.01" required placeholder="${L('الكمية المنجزة', 'Completed Quantity')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="notes" placeholder="${L('ملاحظات / الموقع', 'Notes / Location')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><button class="marine-btn w-full py-2.5 rounded-xl font-bold cursor-pointer">${L('حفظ العمل المنجز', 'Save Completed Work')}</button></form>`);
+        document.getElementById('clf').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); const b = p.boqItems.find(x => x.id === fd.get('boqId')); const qty = parseFloat(fd.get('qty')) || 0; p.completedLogs.unshift({ id: `cl-${Date.now()}`, date: today(), boqId: b.id, code: b.code, title: b.title, unit: b.unit, qty, unitPrice: b.unitPrice, totalRevenue: qty * Number(b.unitPrice || 0), engineerName: session.fullName, notes: fd.get('notes') || '' }); notify('boq', L(`عمل منجز — ${p.name}`, `Completed Work — ${p.name}`), L(`سجّل ${session.fullName} إنجاز ${qty} ${b.unit} من ${b.code}.`, `${session.fullName} logged ${qty} ${b.unit} of ${b.code}.`), 'completed', p.id); saveDB(); closeModal(); renderAll(); toast(L('تم تسجيل العمل المنجز', 'Completed work saved')); };
       }
 
       function openBoqModal(p) {
-        openModal('إدارة بنود وأسعار المشروع (BOQ)', `<div class="space-y-3"><form id="bf" class="grid grid-cols-3 gap-2"><input name="code" required placeholder="BOQ-04" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="title" required placeholder="وصف البند" class="col-span-2 px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="unit" required placeholder="الوحدة (م²)" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="unitPrice" type="number" step="0.01" required placeholder="سعر الوحدة" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><button class="marine-btn rounded-lg text-xs font-bold cursor-pointer">+ إضافة</button></form><div class="divide-y divide-[var(--border)] text-xs">${p.boqItems.map(b => `<div class="py-2 flex justify-between"><span><strong>${esc(b.code)}</strong> — ${esc(b.title)} (${esc(b.unit)})</span><span class="font-bold tabular-nums">${money(b.unitPrice)}</span></div>`).join('')}</div></div>`);
-        document.getElementById('bf').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); p.boqItems.push({ id: `boq-${Date.now()}`, code: fd.get('code'), title: fd.get('title'), unit: fd.get('unit'), unitPrice: parseFloat(fd.get('unitPrice')) || 0 }); saveDB(); openBoqModal(p); toast('تمت إضافة البند'); };
+        openModal(L('إدارة بنود وأسعار المشروع (BOQ)', 'Manage Project BOQ Items & Prices'), `<div class="space-y-3"><form id="bf" class="grid grid-cols-3 gap-2"><input name="code" required placeholder="BOQ-04" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="title" required placeholder="${L('وصف البند', 'Item Description')}" class="col-span-2 px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="unit" required placeholder="${L('الوحدة (م²)', 'Unit (m²)')}" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="unitPrice" type="number" step="0.01" required placeholder="${L('سعر الوحدة', 'Unit Price')}" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><button class="marine-btn rounded-lg text-xs font-bold cursor-pointer">${L('+ إضافة', '+ Add')}</button></form><div class="divide-y divide-[var(--border)] text-xs">${p.boqItems.map(b => `<div class="py-2 flex justify-between"><span><strong>${esc(b.code)}</strong> — ${esc(b.title)} (${esc(b.unit)})</span><span class="font-bold tabular-nums">${money(b.unitPrice)}</span></div>`).join('')}</div></div>`);
+        document.getElementById('bf').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); p.boqItems.push({ id: `boq-${Date.now()}`, code: fd.get('code'), title: fd.get('title'), unit: fd.get('unit'), unitPrice: parseFloat(fd.get('unitPrice')) || 0 }); saveDB(); openBoqModal(p); toast(L('تمت إضافة البند', 'BOQ item added')); };
       }
 
       function openCreateUserModal() {
-        openModal('إضافة مستخدم جديد بكلمة مرور خاصة', `<form id="uf" class="space-y-3 text-sm"><input name="fullName" required placeholder="الاسم الكامل" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><div class="grid grid-cols-2 gap-2"><input name="username" required dir="ltr" placeholder="username" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="password" required placeholder="كلمة المرور" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono"/></div><label class="flex items-center gap-2 text-xs"><input type="checkbox" name="grant" checked class="eng-check"/>منحه إذن الدخول لأول مرة مباشرة</label><button class="marine-btn w-full py-2.5 rounded-xl font-bold cursor-pointer">حفظ الحساب</button></form>`);
-        document.getElementById('uf').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); const u = String(fd.get('username')).trim().toLowerCase(); if (db.users.some(x => x.username.toLowerCase() === u)) return toast('اسم المستخدم موجود', 'error'); const g = fd.get('grant') === 'on'; db.users.unshift({ id: `u-${Date.now()}`, username: u, password: String(fd.get('password')), fullName: String(fd.get('fullName')).trim(), approved: g, status: g ? 'active' : 'pending', projectIds: db.projects.map(x => x.id) }); saveDB(); closeModal(); renderAll(); toast('تم إنشاء الحساب'); };
+        openModal(L('إضافة مستخدم جديد بكلمة مرور خاصة', 'Add New User with Password'), `<form id="uf" class="space-y-3 text-sm"><input name="fullName" required placeholder="${L('الاسم الكامل', 'Full Name')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><div class="grid grid-cols-2 gap-2"><input name="username" required dir="ltr" placeholder="username" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="password" required placeholder="${L('كلمة المرور', 'Password')}" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono"/></div><label class="flex items-center gap-2 text-xs"><input type="checkbox" name="grant" checked class="eng-check"/>${L('منحه إذن الدخول لأول مرة مباشرة', 'Grant first-time access immediately')}</label><button class="marine-btn w-full py-2.5 rounded-xl font-bold cursor-pointer">${L('حفظ الحساب', 'Save Account')}</button></form>`);
+        document.getElementById('uf').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); const u = String(fd.get('username')).trim().toLowerCase(); if (db.users.some(x => x.username.toLowerCase() === u)) return toast(L('اسم المستخدم موجود', 'Username already exists'), 'error'); const g = fd.get('grant') === 'on'; db.users.unshift({ id: `u-${Date.now()}`, username: u, password: String(fd.get('password')), fullName: String(fd.get('fullName')).trim(), approved: g, status: g ? 'active' : 'pending', projectIds: db.projects.map(x => x.id) }); saveDB(); closeModal(); renderAll(); toast(L('تم إنشاء الحساب', 'Account created')); };
       }
 
       function openRequestAccessModal() {
-        openModal('طلب حساب وإذن دخول لأول مرة', `<form id="raf" class="space-y-3 text-sm"><input name="fullName" required placeholder="الاسم الكامل" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="username" required dir="ltr" placeholder="username" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="password" type="password" required placeholder="كلمة المرور" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><button class="marine-btn w-full py-2.5 rounded-xl font-bold cursor-pointer">إرسال طلب الصلاحية</button></form>`);
-        document.getElementById('raf').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); const u = String(fd.get('username')).trim().toLowerCase(); if (db.users.some(x => x.username.toLowerCase() === u)) return toast('اسم المستخدم مستخدم بالفعل', 'error'); db.users.unshift({ id: `u-${Date.now()}`, username: u, password: String(fd.get('password')), fullName: String(fd.get('fullName')).trim(), approved: false, status: 'pending', projectIds: db.projects.map(x => x.id) }); notify('user', 'طلب إذن دخول لأول مرة', `المستخدم «${fd.get('fullName')}» (${u}) ينتظر موافقتك.`, 'users'); saveDB(); closeModal(); toast('تم إرسال طلبك للإدارة'); };
+        openModal(L('طلب حساب وإذن دخول لأول مرة', 'Request Account & First-Time Access'), `<form id="raf" class="space-y-3 text-sm"><input name="fullName" required placeholder="${L('الاسم الكامل', 'Full Name')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="username" required dir="ltr" placeholder="username" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="password" type="password" required placeholder="${L('كلمة المرور', 'Password')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><button class="marine-btn w-full py-2.5 rounded-xl font-bold cursor-pointer">${L('إرسال طلب الصلاحية', 'Submit Access Request')}</button></form>`);
+        document.getElementById('raf').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); const u = String(fd.get('username')).trim().toLowerCase(); if (db.users.some(x => x.username.toLowerCase() === u)) return toast(L('اسم المستخدم مستخدم بالفعل', 'Username is already taken'), 'error'); db.users.unshift({ id: `u-${Date.now()}`, username: u, password: String(fd.get('password')), fullName: String(fd.get('fullName')).trim(), approved: false, status: 'pending', projectIds: db.projects.map(x => x.id) }); notify('user', L('طلب إذن دخول لأول مرة', 'First-Time Access Request'), L(`المستخدم «${fd.get('fullName')}» (${u}) ينتظر موافقتك.`, `User "${fd.get('fullName')}" (${u}) is awaiting your approval.`), 'users'); saveDB(); closeModal(); toast(L('تم إرسال طلبك للإدارة', 'Your request has been sent to Management')); };
       }
 
       function openAdminSettingsModal() {
@@ -2136,7 +2136,7 @@ CREATE POLICY "allow_anon_rw" ON marine_pm_state
 
         document.getElementById('ownerPhotoInput').onchange = (e) => {
           const f = e.target.files?.[0]; if (!f) return;
-          const r = new FileReader(); r.onload = () => { db.admin.avatarDataUrl = r.result; saveDB(); renderAll(); const m = document.getElementById('modalAvatar'); if (m) renderOwnerAvatar(m); toast('تم تحديث صورتك'); }; r.readAsDataURL(f); e.target.value = '';
+          const r = new FileReader(); r.onload = () => { db.admin.avatarDataUrl = r.result; saveDB(); renderAll(); const m = document.getElementById('modalAvatar'); if (m) renderOwnerAvatar(m); toast(L('تم تحديث صورتك', 'Profile photo updated')); }; r.readAsDataURL(f); e.target.value = '';
         };
         document.getElementById('cameraStampInput').onchange = (e) => { const f = e.target.files?.[0]; if (f && ui.pendingCameraCb) ui.pendingCameraCb(f); e.target.value = ''; };
         document.getElementById('pdfAttachInput').onchange = (e) => { const f = e.target.files?.[0]; if (f && ui.pendingPdfCb) ui.pendingPdfCb(f); e.target.value = ''; };
@@ -2148,15 +2148,15 @@ CREATE POLICY "allow_anon_rw" ON marine_pm_state
             let count = 0;
             lines.slice(1).forEach(line => {
               const cols = line.split(/[,\t;]/).map(c => c.replace(/^"|"$/g, '').trim());
-              if (cols[0]) { p.mixRatios.unshift({ id: `mx-${Date.now()}-${count}`, name: cols[0], ratio: cols[1] || '', materialsText: cols[2] || '', baseUnit: cols[3] || 'م³', notes: cols[4] || '' }); count++; }
+              if (cols[0]) { p.mixRatios.unshift({ id: `mx-${Date.now()}-${count}`, name: cols[0], ratio: cols[1] || '', materialsText: cols[2] || '', baseUnit: cols[3] || L('م³', 'm³'), notes: cols[4] || '' }); count++; }
             });
-            saveDB(); renderAll(); toast(`تم استيراد ${count} نسبة خلط`);
+            saveDB(); renderAll(); toast(L(`تم استيراد ${count} نسبة خلط`, `Imported ${count} mix ratio(s)`));
           };
           r.readAsText(f, 'utf-8'); e.target.value = '';
         };
         document.getElementById('jsonBackupInput').onchange = (e) => {
           const f = e.target.files?.[0]; if (!f) return;
-          const r = new FileReader(); r.onload = () => { try { db = JSON.parse(r.result); saveDB(); closeModal(); renderAll(); toast('تم استيراد النسخة الاحتياطية'); } catch (_) { toast('ملف غير صالح', 'error'); } }; r.readAsText(f, 'utf-8'); e.target.value = '';
+          const r = new FileReader(); r.onload = () => { try { db = JSON.parse(r.result); saveDB(); closeModal(); renderAll(); toast(L('تم استيراد النسخة الاحتياطية', 'Backup imported')); } catch (_) { toast(L('ملف غير صالح', 'Invalid file'), 'error'); } }; r.readAsText(f, 'utf-8'); e.target.value = '';
         };
       }
 
