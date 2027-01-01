@@ -1337,6 +1337,21 @@
       // ============================================================
       // ICON 4: DAILY REPORT — LABOR ATTENDANCE SHEET & PRINT REPORTS
       // ============================================================
+      function normalizeSupplierCode(raw) {
+        const clean = String(raw || '').trim().replace(/^suppl[-\s]*/i, '').trim();
+        return clean ? `SUPPL-${clean}` : '';
+      }
+
+      function stripSupplierPrefix(code) {
+        return String(code || '').trim().replace(/^suppl[-\s]*/i, '').trim();
+      }
+
+      function isSupplierWorker(w) {
+        if (!w) return false;
+        if (w.supplierCode && stripSupplierPrefix(w.supplierCode)) return true;
+        return w.workerType === 'supplier';
+      }
+
       function ensureLaborData(p) {
         if (!Array.isArray(p.workers)) p.workers = [];
         if (!Array.isArray(p.laborLogs)) p.laborLogs = [];
@@ -1344,6 +1359,10 @@
         if (!ui.laborTab) ui.laborTab = 'sheet';
         if (!ui.laborDate) ui.laborDate = today();
         if (!ui.laborDraftMap) ui.laborDraftMap = {};
+        p.workers.forEach(w => {
+          if (typeof w.supplierCode !== 'string') w.supplierCode = '';
+          if (!w.workerType) w.workerType = isSupplierWorker(w) ? 'supplier' : 'company';
+        });
       }
 
       function getStatusMeta(status) {
@@ -1373,17 +1392,18 @@
       }
 
       function computeSheetTotals(rows) {
-        let present = 0, absent = 0, sick = 0, annual = 0, totalHours = 0, totalOt = 0, totalCost = 0;
+        let present = 0, absent = 0, sick = 0, annual = 0, totalHours = 0, totalOt = 0, totalCost = 0, companyCount = 0, supplierCount = 0;
         rows.forEach(r => {
           if (r.status === 'present') present++;
           else if (r.status === 'absent') absent++;
           else if (r.status === 'sick') sick++;
           else if (r.status === 'annual') annual++;
+          if (isSupplierWorker(r)) supplierCount++; else companyCount++;
           totalHours += Number(r.hours || 0);
           totalOt += Number(r.ot || 0);
           totalCost += Number(r.cost || 0);
         });
-        return { total: rows.length, present, absent, sick, annual, totalHours, totalOt, totalCost };
+        return { total: rows.length, present, absent, sick, annual, totalHours, totalOt, totalCost, companyCount, supplierCount };
       }
 
       function buildPrintableSheetHtml(p, report) {
@@ -1405,44 +1425,49 @@
               </div>
             </div>
 
-            <div style="display:grid; grid-template-columns:repeat(${isAdmin() ? 7 : 6}, 1fr); gap:8px; margin-bottom:14px;" class="print-page-break">
-              <div style="border:1px solid #cbd5e1; border-radius:8px; padding:8px; text-align:center;">
+            <div style="display:grid; grid-template-columns:repeat(${isAdmin() ? 8 : 7}, 1fr); gap:6px; margin-bottom:14px;" class="print-page-break">
+              <div style="border:1px solid #cbd5e1; border-radius:8px; padding:6px; text-align:center;">
                 <div style="font-size:10px; color:#64748b;">${L('الإجمالي', 'Total')}</div>
-                <div style="font-size:16px; font-weight:800;">${s.total}</div>
+                <div style="font-size:15px; font-weight:800;">${s.total}</div>
               </div>
-              <div style="border:1px solid #86efac; background:#f0fdf4; border-radius:8px; padding:8px; text-align:center;">
+              <div style="border:1px solid #93c5fd; background:#eff6ff; border-radius:8px; padding:6px; text-align:center;">
+                <div style="font-size:10px; color:#1d4ed8;">${L('شركة / مورد', 'Co. / Suppl.')}</div>
+                <div style="font-size:13px; font-weight:800; color:#1d4ed8;">${s.companyCount} / ${s.supplierCount}</div>
+              </div>
+              <div style="border:1px solid #86efac; background:#f0fdf4; border-radius:8px; padding:6px; text-align:center;">
                 <div style="font-size:10px; color:#166534;">${L('حاضر', 'Present')}</div>
-                <div style="font-size:16px; font-weight:800; color:#166534;">${s.present}</div>
+                <div style="font-size:15px; font-weight:800; color:#166534;">${s.present}</div>
               </div>
-              <div style="border:1px solid #fca5a5; background:#fef2f2; border-radius:8px; padding:8px; text-align:center;">
+              <div style="border:1px solid #fca5a5; background:#fef2f2; border-radius:8px; padding:6px; text-align:center;">
                 <div style="font-size:10px; color:#991b1b;">${L('غايب', 'Absent')}</div>
-                <div style="font-size:16px; font-weight:800; color:#991b1b;">${s.absent}</div>
+                <div style="font-size:15px; font-weight:800; color:#991b1b;">${s.absent}</div>
               </div>
-              <div style="border:1px solid #fcd34d; background:#fffbeb; border-radius:8px; padding:8px; text-align:center;">
-                <div style="font-size:10px; color:#92400e;">${L('إجازة مرضية', 'Sick')}</div>
-                <div style="font-size:16px; font-weight:800; color:#92400e;">${s.sick}</div>
+              <div style="border:1px solid #fcd34d; background:#fffbeb; border-radius:8px; padding:6px; text-align:center;">
+                <div style="font-size:10px; color:#92400e;">${L('مرضية', 'Sick')}</div>
+                <div style="font-size:15px; font-weight:800; color:#92400e;">${s.sick}</div>
               </div>
-              <div style="border:1px solid #93c5fd; background:#eff6ff; border-radius:8px; padding:8px; text-align:center;">
-                <div style="font-size:10px; color:#1e40af;">${L('إجازة سنوية', 'Annual')}</div>
-                <div style="font-size:16px; font-weight:800; color:#1e40af;">${s.annual}</div>
+              <div style="border:1px solid #93c5fd; background:#eff6ff; border-radius:8px; padding:6px; text-align:center;">
+                <div style="font-size:10px; color:#1e40af;">${L('سنوية', 'Annual')}</div>
+                <div style="font-size:15px; font-weight:800; color:#1e40af;">${s.annual}</div>
               </div>
-              <div style="border:1px solid #cbd5e1; border-radius:8px; padding:8px; text-align:center;">
+              <div style="border:1px solid #cbd5e1; border-radius:8px; padding:6px; text-align:center;">
                 <div style="font-size:10px; color:#64748b;">${L('الساعات / OT', 'Hours / OT')}</div>
-                <div style="font-size:14px; font-weight:800;">${s.totalHours}h / ${s.totalOt}h</div>
+                <div style="font-size:13px; font-weight:800;">${s.totalHours}h / ${s.totalOt}h</div>
               </div>
               ${isAdmin() ? `
-              <div style="border:1px solid #93c5fd; background:#eff6ff; border-radius:8px; padding:8px; text-align:center;">
-                <div style="font-size:10px; color:#1e3a8a;">${L('التكلفة التقديرية', 'Est. Cost')}</div>
-                <div style="font-size:13px; font-weight:800; color:#1e3a8a;">${money(s.totalCost)}</div>
+              <div style="border:1px solid #93c5fd; background:#eff6ff; border-radius:8px; padding:6px; text-align:center;">
+                <div style="font-size:10px; color:#1e3a8a;">${L('التكلفة', 'Est. Cost')}</div>
+                <div style="font-size:12px; font-weight:800; color:#1e3a8a;">${money(s.totalCost)}</div>
               </div>` : ''}
             </div>
 
             <table class="print-table">
               <thead>
                 <tr>
-                  <th style="width:32px; text-align:center;">#</th>
+                  <th style="width:28px; text-align:center;">#</th>
                   <th>${L('اسم العامل', 'Worker Name')}</th>
                   <th>${L('كود الشركة', 'Company ID')}</th>
+                  <th>${L('كود المورد', 'Supplier Code')}</th>
                   <th>${L('المسمى الوظيفي', 'Job Title')}</th>
                   <th style="text-align:center;">${L('الساعات', 'Hours')}</th>
                   <th style="text-align:center;">${L('أوفر تايم', 'OT')}</th>
@@ -1454,11 +1479,13 @@
               <tbody>
                 ${(report.rows || []).map((r, i) => {
                   const st = getStatusMeta(r.status);
+                  const isSup = isSupplierWorker(r);
                   return `
                     <tr>
                       <td style="text-align:center; font-weight:700;">${i + 1}</td>
                       <td style="font-weight:700;">${esc(r.workerName)}</td>
                       <td style="font-family:monospace;">${esc(r.companyId || '-')}</td>
+                      <td style="font-family:monospace;">${isSup && r.supplierCode ? `<span class="print-badge" style="background:#fef3c7; color:#92400e;">${esc(r.supplierCode)}</span>` : '—'}</td>
                       <td>${esc(r.role || '-')}</td>
                       <td style="text-align:center;">${Number(r.hours || 0)}</td>
                       <td style="text-align:center;">${Number(r.ot || 0)}</td>
@@ -1514,12 +1541,13 @@
               </div>
               <button id="btnPrintFromModal" type="button" class="marine-btn px-4 py-2 rounded-xl text-xs font-bold cursor-pointer">🖨️ ${L('طباعة التقرير', 'Print Report')}</button>
             </div>
-            <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center">
+            <div class="grid grid-cols-3 sm:grid-cols-7 gap-2 text-center">
               <div class="p-2 rounded-xl border border-[var(--border)]"><div class="text-[11px] text-[var(--muted-foreground)]">${L('الإجمالي', 'Total')}</div><div class="font-extrabold text-base">${s.total}</div></div>
+              <div class="p-2 rounded-xl bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800"><div class="text-[11px] text-blue-700">${L('شركة/مورد', 'Co/Suppl')}</div><div class="font-extrabold text-sm text-blue-700">${s.companyCount} / ${s.supplierCount}</div></div>
               <div class="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800"><div class="text-[11px] text-emerald-700">${L('حاضر', 'Present')}</div><div class="font-extrabold text-base text-emerald-700">${s.present}</div></div>
               <div class="p-2 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800"><div class="text-[11px] text-red-700">${L('غايب', 'Absent')}</div><div class="font-extrabold text-base text-red-700">${s.absent}</div></div>
               <div class="p-2 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800"><div class="text-[11px] text-amber-700">${L('مرضية', 'Sick')}</div><div class="font-extrabold text-base text-amber-700">${s.sick}</div></div>
-              <div class="p-2 rounded-xl bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800"><div class="text-[11px] text-blue-700">${L('سنوية', 'Annual')}</div><div class="font-extrabold text-base text-blue-700">${s.annual}</div></div>
+              <div class="p-2 rounded-xl bg-sky-50 dark:bg-sky-900/20 border border-sky-200 dark:border-sky-800"><div class="text-[11px] text-sky-700">${L('سنوية', 'Annual')}</div><div class="font-extrabold text-base text-sky-700">${s.annual}</div></div>
               <div class="p-2 rounded-xl border border-[var(--border)]"><div class="text-[11px] text-[var(--muted-foreground)]">${L('ساعات/OT', 'Hrs/OT')}</div><div class="font-extrabold text-sm">${s.totalHours} / ${s.totalOt}</div></div>
             </div>
             <div class="overflow-x-auto border border-[var(--border)] rounded-xl">
@@ -1529,6 +1557,7 @@
                     <th class="p-2 text-center">#</th>
                     <th class="p-2 text-start">${L('اسم العامل', 'Worker Name')}</th>
                     <th class="p-2 text-start">${L('كود الشركة', 'Company ID')}</th>
+                    <th class="p-2 text-start">${L('كود المورد', 'Supplier Code')}</th>
                     <th class="p-2 text-start">${L('المسمى الوظيفي', 'Job Title')}</th>
                     <th class="p-2 text-center">${L('الساعات', 'Hours')}</th>
                     <th class="p-2 text-center">${L('أوفر تايم', 'OT')}</th>
@@ -1540,11 +1569,13 @@
                 <tbody class="divide-y divide-[var(--border)]">
                   ${(report.rows || []).map((r, i) => {
                     const st = getStatusMeta(r.status);
+                    const isSup = isSupplierWorker(r);
                     return `
                       <tr>
                         <td class="p-2 text-center font-bold">${i + 1}</td>
                         <td class="p-2 font-bold whitespace-nowrap">${esc(r.workerName)}</td>
                         <td class="p-2 font-mono whitespace-nowrap">${esc(r.companyId || '-')}</td>
+                        <td class="p-2 font-mono whitespace-nowrap">${isSup && r.supplierCode ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[11px]">${esc(r.supplierCode)}</span>` : '—'}</td>
                         <td class="p-2 whitespace-nowrap">${esc(r.role || '-')}</td>
                         <td class="p-2 text-center tabular-nums">${Number(r.hours || 0)}</td>
                         <td class="p-2 text-center tabular-nums">${Number(r.ot || 0)}</td>
@@ -1573,7 +1604,9 @@
           const effOt = isPres ? Number(d.ot || 0) : 0;
           const dailyRate = Number(w.dailyRate || 150);
           const cost = isPres ? ((effHours + effOt) / 8) * dailyRate : 0;
-          return { workerId: w.id, workerName: w.name, companyId: w.companyId || '', role: w.role || '', dailyRate, hours: Number(d.hours || 0), ot: Number(d.ot || 0), status: d.status, photoDataUrl: d.photoDataUrl || '', photoTimestamp: d.photoTimestamp || '', notes: d.notes || '', cost };
+          const supCode = w.supplierCode || '';
+          const workerType = isSupplierWorker(w) ? 'supplier' : 'company';
+          return { workerId: w.id, workerName: w.name, companyId: w.companyId || '', supplierCode: supCode, supplierSuffix: stripSupplierPrefix(supCode), workerType, role: w.role || '', dailyRate, hours: Number(d.hours || 0), ot: Number(d.ot || 0), status: d.status, photoDataUrl: d.photoDataUrl || '', photoTimestamp: d.photoTimestamp || '', notes: d.notes || '', cost };
         });
         const kpi = computeSheetTotals(sheetRows);
         const totalLoggedCost = p.laborLogs.reduce((a, x) => a + Number(x.totalCost || 0), 0);
@@ -1585,7 +1618,7 @@
             <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 class="text-base sm:text-lg font-bold">${L('Daily Report — شيت حضور وانصراف العمال', 'Daily Report — Labor Attendance Sheet')}</h2>
-                <p class="text-xs text-[var(--muted-foreground)]">${L('قائمة العمال محفوظة تلقائياً — حدد الحالة والساعات والأوفر تايم والصورة الموثقة ثم اضغط Submit', 'Saved worker roster — set status, hours, OT, and stamped photo, then click Submit')}</p>
+                <p class="text-xs text-[var(--muted-foreground)]">${L('يمكنك التعديل مباشرة على أي خانة (الاسم، كود الشركة، كود SUPPL للمورد، الوظيفة، الساعات، الحالة، الصورة، الملاحظات)', 'Edit any field directly (Name, Company ID, SUPPL code, Job Title, Hours, Status, Photo, Notes)')}</p>
               </div>
               <div class="flex flex-wrap gap-2">
                 <button id="btnAddSavedWorker" type="button" class="px-3.5 py-2 rounded-xl text-xs font-bold border border-[#2563eb] text-[#2563eb] hover:bg-blue-50 dark:hover:bg-blue-950/30 cursor-pointer">${L('+ إضافة عامل جديد للشيت', '+ Add New Worker')}</button>
@@ -1606,46 +1639,67 @@
                   </label>
                   <div class="flex flex-wrap gap-2 text-xs">
                     <span class="px-2.5 py-1 rounded-full badge-neutral font-bold">${L('الإجمالي:', 'Total:')} <span id="kpiTotal">${kpi.total}</span></span>
+                    <span class="px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 font-bold">${L('شركة:', 'Company:')} <span id="kpiComp">${kpi.companyCount}</span></span>
+                    <span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 font-bold">${L('مورد (SUPPL):', 'Supplier:')} <span id="kpiSuppl">${kpi.supplierCount}</span></span>
                     <span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold">${L('حاضر:', 'Present:')} <span id="kpiPresent">${kpi.present}</span></span>
                     <span class="px-2.5 py-1 rounded-full bg-red-100 text-red-800 font-bold">${L('غايب:', 'Absent:')} <span id="kpiAbsent">${kpi.absent}</span></span>
-                    <span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 font-bold">${L('مرضية:', 'Sick:')} <span id="kpiSick">${kpi.sick}</span></span>
-                    <span class="px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 font-bold">${L('سنوية:', 'Annual:')} <span id="kpiAnnual">${kpi.annual}</span></span>
+                    <span class="px-2.5 py-1 rounded-full bg-yellow-100 text-yellow-800 font-bold">${L('مرضية:', 'Sick:')} <span id="kpiSick">${kpi.sick}</span></span>
+                    <span class="px-2.5 py-1 rounded-full bg-sky-100 text-sky-800 font-bold">${L('سنوية:', 'Annual:')} <span id="kpiAnnual">${kpi.annual}</span></span>
                     <span class="px-2.5 py-1 rounded-full badge-marine font-bold">${L('الساعات:', 'Hours:')} <span id="kpiHrs">${kpi.totalHours}</span> | OT: <span id="kpiOt">${kpi.totalOt}</span></span>
                   </div>
                 </div>
               </div>
 
-              <!-- 9-Column Attendance Sheet Table -->
+              <!-- Fully Editable Attendance Sheet Table -->
               <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden shadow-sm">
                 <div class="overflow-x-auto">
                   <table class="w-full text-xs">
                     <thead class="bg-[#0f296b] text-white">
                       <tr>
-                        <th class="p-2.5 text-center whitespace-nowrap w-10">#</th>
-                        <th class="p-2.5 text-start whitespace-nowrap min-w-[140px]">${L('اسم العامل', 'Worker Name')}</th>
-                        <th class="p-2.5 text-start whitespace-nowrap min-w-[100px]">${L('كود الشركة', 'Company ID')}</th>
-                        <th class="p-2.5 text-start whitespace-nowrap min-w-[130px]">${L('المسمى الوظيفي', 'Job Title')}</th>
-                        <th class="p-2.5 text-center whitespace-nowrap w-24">${L('ساعات العمل', 'Work Hours')}</th>
-                        <th class="p-2.5 text-center whitespace-nowrap w-24">${L('الأوفر تايم', 'Overtime')}</th>
-                        <th class="p-2.5 text-center whitespace-nowrap min-w-[135px]">${L('الحالة', 'Status')}</th>
-                        <th class="p-2.5 text-center whitespace-nowrap min-w-[115px]">${L('الصورة الموثقة', 'Verified Photo')}</th>
-                        <th class="p-2.5 text-start whitespace-nowrap min-w-[150px]">${L('ملاحظات', 'Notes')}</th>
+                        <th class="p-2.5 text-center whitespace-nowrap w-9">#</th>
+                        <th class="p-2.5 text-start whitespace-nowrap min-w-[165px]">${L('اسم العامل', 'Worker Name')}</th>
+                        <th class="p-2.5 text-start whitespace-nowrap min-w-[130px]">${L('كود الشركة', 'Company ID')}</th>
+                        <th class="p-2.5 text-start whitespace-nowrap min-w-[155px]">${L('كود المورد (SUPPL)', 'Supplier Code')}</th>
+                        <th class="p-2.5 text-start whitespace-nowrap min-w-[145px]">${L('المسمى الوظيفي', 'Job Title')}</th>
+                        <th class="p-2.5 text-center whitespace-nowrap w-20">${L('ساعات', 'Hours')}</th>
+                        <th class="p-2.5 text-center whitespace-nowrap w-20">${L('أوفر تايم', 'OT')}</th>
+                        <th class="p-2.5 text-center whitespace-nowrap min-w-[130px]">${L('الحالة', 'Status')}</th>
+                        <th class="p-2.5 text-center whitespace-nowrap min-w-[115px]">${L('الصورة الموثقة', 'Photo')}</th>
+                        <th class="p-2.5 text-start whitespace-nowrap min-w-[145px]">${L('ملاحظات', 'Notes')}</th>
+                        <th class="p-2.5 text-center whitespace-nowrap w-10">${L('حذف', 'Del')}</th>
                       </tr>
                     </thead>
                     <tbody class="divide-y divide-[var(--border)]">
-                      ${sheetRows.map((r, idx) => `
-                        <tr class="row-hover" data-wid="${esc(r.workerId)}">
+                      ${sheetRows.map((r, idx) => {
+                        const isSup = r.workerType === 'supplier';
+                        return `
+                        <tr class="row-hover ${isSup ? 'bg-amber-50/40 dark:bg-amber-950/10' : ''}" data-wid="${esc(r.workerId)}">
                           <td class="p-2 text-center font-bold tabular-nums text-[var(--muted-foreground)]">${idx + 1}</td>
-                          <td class="p-2 font-bold whitespace-nowrap">${esc(r.workerName)}</td>
-                          <td class="p-2 font-mono text-[#2563eb] font-bold whitespace-nowrap">${esc(r.companyId || '-')}</td>
-                          <td class="p-2 text-[var(--muted-foreground)] whitespace-nowrap">${esc(r.role || '-')}</td>
-                          <td class="p-2 text-center">
-                            <input type="number" step="0.5" min="0" max="24" data-field="hours" value="${r.hours}" class="w-16 px-2 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-center font-bold tabular-nums" />
+                          <td class="p-1.5">
+                            <div class="space-y-1">
+                              <input type="text" data-wfield="name" value="${esc(r.workerName)}" placeholder="${L('اسم العامل', 'Worker name')}" class="w-full px-2 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] font-bold" />
+                              <span data-type-badge class="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded ${isSup ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'}">${isSup ? L('مورد (Supplier)', 'Supplier') : L('عامل شركة (Company)', 'Company')}</span>
+                            </div>
                           </td>
-                          <td class="p-2 text-center">
-                            <input type="number" step="0.5" min="0" max="16" data-field="ot" value="${r.ot}" class="w-16 px-2 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-center font-bold tabular-nums" />
+                          <td class="p-1.5">
+                            <input type="text" dir="ltr" data-wfield="companyId" value="${esc(r.companyId)}" placeholder="EMP-1001" class="w-full px-2 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono font-bold text-[#2563eb]" />
                           </td>
-                          <td class="p-2 text-center">
+                          <td class="p-1.5">
+                            <div dir="ltr" class="flex items-center rounded-lg border border-amber-300 bg-[var(--background)] overflow-hidden">
+                              <span class="px-1.5 py-1.5 bg-amber-100 text-amber-900 font-mono font-extrabold text-[10px] shrink-0 select-none border-r border-amber-300">SUPPL-</span>
+                              <input type="text" data-wfield="supplierSuffix" value="${esc(r.supplierSuffix)}" placeholder="001" class="w-full min-w-[60px] px-1.5 py-1.5 bg-transparent font-mono font-bold text-amber-800 dark:text-amber-200 focus:outline-none" />
+                            </div>
+                          </td>
+                          <td class="p-1.5">
+                            <input type="text" data-wfield="role" value="${esc(r.role)}" placeholder="${L('المسمى الوظيفي', 'Job title')}" class="w-full px-2 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)]" />
+                          </td>
+                          <td class="p-1.5 text-center">
+                            <input type="number" step="0.5" min="0" max="24" data-field="hours" value="${r.hours}" class="w-16 px-1.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-center font-bold tabular-nums" />
+                          </td>
+                          <td class="p-1.5 text-center">
+                            <input type="number" step="0.5" min="0" max="16" data-field="ot" value="${r.ot}" class="w-16 px-1.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-center font-bold tabular-nums" />
+                          </td>
+                          <td class="p-1.5 text-center">
                             <select data-field="status" class="w-full px-2 py-1.5 rounded-lg border border-[var(--border)] font-bold bg-[var(--background)]">
                               <option value="present" ${r.status === 'present' ? 'selected' : ''}>${L('حاضر', 'Present')}</option>
                               <option value="absent" ${r.status === 'absent' ? 'selected' : ''}>${L('غايب', 'Absent')}</option>
@@ -1653,22 +1707,25 @@
                               <option value="annual" ${r.status === 'annual' ? 'selected' : ''}>${L('إجازة سنوية', 'Annual Leave')}</option>
                             </select>
                           </td>
-                          <td class="p-2 text-center">
-                            <div class="flex items-center justify-center gap-1.5">
-                              ${r.photoDataUrl ? `<img src="${r.photoDataUrl}" data-zoom="${r.photoDataUrl}" class="w-10 h-8 object-cover rounded border border-[var(--border)] cursor-pointer" title="${esc(r.photoTimestamp)}" />` : ''}
+                          <td class="p-1.5 text-center">
+                            <div class="flex items-center justify-center gap-1">
+                              ${r.photoDataUrl ? `<img src="${r.photoDataUrl}" data-zoom="${r.photoDataUrl}" class="w-9 h-8 object-cover rounded border border-[var(--border)] cursor-pointer" title="${esc(r.photoTimestamp)}" />` : ''}
                               <button type="button" data-snap="${esc(r.workerId)}" class="px-2 py-1.5 rounded-lg border border-dashed border-[#2563eb] text-[#2563eb] font-bold text-[11px] cursor-pointer whitespace-nowrap">${r.photoDataUrl ? L('تغيير', 'Retake') : L('📷 صورة', '📷 Photo')}</button>
                             </div>
                           </td>
-                          <td class="p-2">
-                            <input type="text" data-field="notes" value="${esc(r.notes)}" placeholder="${L('ملاحظة...', 'Note...')}" class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)]" />
+                          <td class="p-1.5">
+                            <input type="text" data-field="notes" value="${esc(r.notes)}" placeholder="${L('ملاحظة...', 'Note...')}" class="w-full px-2 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)]" />
+                          </td>
+                          <td class="p-1.5 text-center">
+                            <button type="button" data-del-worker="${esc(r.workerId)}" title="${L('حذف العامل', 'Delete worker')}" class="w-7 h-7 rounded-lg text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 font-bold cursor-pointer">✕</button>
                           </td>
                         </tr>
-                      `).join('') || `<tr><td colspan="9" class="p-8 text-center text-[var(--muted-foreground)]">${L('لا يوجد عمال بعد. اضغط «+ إضافة عامل جديد للشيت» للبدء.', 'No workers yet. Click "+ Add New Worker" to start.')}</td></tr>`}
+                      `;}).join('') || `<tr><td colspan="11" class="p-8 text-center text-[var(--muted-foreground)]">${L('لا يوجد عمال بعد. اضغط «+ إضافة عامل جديد للشيت» للبدء.', 'No workers yet. Click "+ Add New Worker" to start.')}</td></tr>`}
                     </tbody>
                   </table>
                 </div>
                 <div class="p-4 border-t border-[var(--border)] surface-subtle flex flex-wrap items-center justify-between gap-3">
-                  <div class="text-xs text-[var(--muted-foreground)]">${L('يتم حفظ قائمة العمال تلقائياً حتى لا تعيد كتابتها في الأيام القادمة.', 'Worker list is saved automatically for future daily sheets.')}</div>
+                  <div class="text-xs text-[var(--muted-foreground)]">${L('أي تعديل على الاسم أو الكود أو الوظيفة يُحفظ تلقائياً في سجل المشروع. العمال أصحاب كود SUPPL- يُميّزون باللون الأصفر.', 'Any edit to Name, ID, Supplier Code, or Title auto-saves permanently. SUPPL- workers are highlighted in amber.')}</div>
                   <button id="btnSubmitSheet" type="button" class="marine-btn px-6 py-2.5 rounded-xl text-sm font-bold cursor-pointer shadow-lg">✓ ${L('إرسال تقرير الحضور للإدارة (Submit)', 'Submit Attendance Report')}</button>
                 </div>
               </div>
@@ -1688,10 +1745,12 @@
                         <div class="text-xs text-[var(--muted-foreground)]">${L('بواسطة:', 'By:')} <strong>${esc(rep.engineerName)}</strong> · ${esc(rep.submittedAt)}</div>
                         <div class="flex flex-wrap gap-1.5 text-[11px] font-bold">
                           <span class="px-2 py-0.5 rounded-full badge-neutral">${L('الإجمالي:', 'Total:')} ${s.total}</span>
+                          <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">${L('شركة:', 'Co:')} ${s.companyCount}</span>
+                          <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">${L('مورد:', 'Suppl:')} ${s.supplierCount}</span>
                           <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">${L('حاضر:', 'Present:')} ${s.present}</span>
                           <span class="px-2 py-0.5 rounded-full bg-red-100 text-red-800">${L('غايب:', 'Absent:')} ${s.absent}</span>
-                          <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">${L('مرضية:', 'Sick:')} ${s.sick}</span>
-                          <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">${L('سنوية:', 'Annual:')} ${s.annual}</span>
+                          <span class="px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-800">${L('مرضية:', 'Sick:')} ${s.sick}</span>
+                          <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">${L('سنوية:', 'Annual:')} ${s.annual}</span>
                           <span class="px-2 py-0.5 rounded-full badge-marine">${s.totalHours}h / OT ${s.totalOt}h</span>
                           ${isAdmin() ? `<span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 tabular-nums">${money(s.totalCost)}</span>` : ''}
                         </div>
@@ -1711,10 +1770,17 @@
 
         const updateKpiLive = () => {
           const curDraft = getLaborDraft(p, ui.laborDate);
-          const rows = p.workers.map(w => ({ status: curDraft[w.id]?.status || 'present', hours: curDraft[w.id]?.hours || 0, ot: curDraft[w.id]?.ot || 0 }));
+          const rows = p.workers.map(w => ({
+            status: curDraft[w.id]?.status || 'present',
+            hours: curDraft[w.id]?.hours || 0,
+            ot: curDraft[w.id]?.ot || 0,
+            supplierCode: w.supplierCode || '',
+            workerType: w.workerType || 'company'
+          }));
           const k = computeSheetTotals(rows);
           const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-          set('kpiTotal', k.total); set('kpiPresent', k.present); set('kpiAbsent', k.absent);
+          set('kpiTotal', k.total); set('kpiComp', k.companyCount); set('kpiSuppl', k.supplierCount);
+          set('kpiPresent', k.present); set('kpiAbsent', k.absent);
           set('kpiSick', k.sick); set('kpiAnnual', k.annual); set('kpiHrs', k.totalHours); set('kpiOt', k.totalOt);
         };
 
@@ -1734,6 +1800,36 @@
 
         main.querySelectorAll('tr[data-wid]').forEach(tr => {
           const wid = tr.dataset.wid;
+          const workerObj = p.workers.find(x => x.id === wid);
+
+          // Inline permanent worker fields (name, companyId, supplierSuffix, role)
+          tr.querySelectorAll('[data-wfield]').forEach(el => {
+            const updateWorkerField = (shouldSave) => {
+              if (!workerObj) return;
+              const f = el.dataset.wfield;
+              if (f === 'supplierSuffix') {
+                const code = normalizeSupplierCode(el.value);
+                workerObj.supplierCode = code;
+                workerObj.workerType = code ? 'supplier' : 'company';
+                const badge = tr.querySelector('[data-type-badge]');
+                if (badge) {
+                  const isSup = !!code;
+                  badge.textContent = isSup ? L('مورد (Supplier)', 'Supplier') : L('عامل شركة (Company)', 'Company');
+                  badge.className = `inline-block text-[10px] font-bold px-1.5 py-0.5 rounded ${isSup ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'}`;
+                  tr.classList.toggle('bg-amber-50/40', isSup);
+                  tr.classList.toggle('dark:bg-amber-950/10', isSup);
+                }
+                updateKpiLive();
+              } else {
+                workerObj[f] = el.value.trim();
+              }
+              if (shouldSave) saveDB();
+            };
+            el.oninput = () => updateWorkerField(false);
+            el.onchange = () => { updateWorkerField(true); toast(L('تم حفظ تعديل العامل', 'Worker updated')); };
+          });
+
+          // Daily draft fields (hours, ot, status, notes)
           tr.querySelectorAll('[data-field]').forEach(el => {
             el.oninput = el.onchange = () => {
               const curDraft = getLaborDraft(p, ui.laborDate);
@@ -1761,11 +1857,24 @@
           });
         });
 
+        main.querySelectorAll('[data-del-worker]').forEach(btn => {
+          btn.onclick = () => {
+            const wid = btn.dataset.delWorker;
+            const w = p.workers.find(x => x.id === wid);
+            if (!w) return;
+            if (!confirm(L(`هل تريد حذف العامل «${w.name}» من الشيت وسجل المشروع؟`, `Remove worker "${w.name}" from the sheet and project roster?`))) return;
+            p.workers = p.workers.filter(x => x.id !== wid);
+            saveDB();
+            renderAll();
+            toast(L('تم حذف العامل', 'Worker removed'));
+          };
+        });
+
         main.querySelectorAll('[data-snap]').forEach(btn => {
           btn.onclick = () => {
             const wid = btn.dataset.snap;
             const w = p.workers.find(x => x.id === wid);
-            const idTag = w?.companyId ? ` | ID: ${w.companyId}` : '';
+            const idTag = isSupplierWorker(w) && w?.supplierCode ? ` | ${w.supplierCode}` : (w?.companyId ? ` | ID: ${w.companyId}` : '');
             ui.pendingCameraCb = (file) => stampPhotoFile(file, `${L('العامل', 'Worker')}: ${w?.name || ''}${idTag} — ${p.name}`, `${ui.laborDate} | Marine PM`, (u, s) => {
               const curDraft = getLaborDraft(p, ui.laborDate);
               curDraft[wid].photoDataUrl = u;
@@ -1781,6 +1890,7 @@
         if (submitBtn) {
           submitBtn.onclick = () => {
             if (!p.workers.length) return toast(L('أضف عاملاً واحداً على الأقل أولاً', 'Add at least one worker first'), 'error');
+            saveDB(); // ensure any inline edits are persisted
             const curDraft = getLaborDraft(p, ui.laborDate);
             const sheetId = `ATT-${ui.laborDate.replace(/-/g, '')}-${String(Date.now()).slice(-4)}`;
             const rows = p.workers.map(w => {
@@ -1790,7 +1900,9 @@
               const ot = isPres ? Number(d.ot || 0) : 0;
               const dailyRate = Number(w.dailyRate || 150);
               const cost = isPres ? ((hours + ot) / 8) * dailyRate : 0;
-              return { workerId: w.id, workerName: w.name, companyId: w.companyId || '', role: w.role || '', hours, ot, status: d.status, photoDataUrl: d.photoDataUrl || '', photoTimestamp: d.photoTimestamp || '', notes: d.notes || '', dailyRate, cost };
+              const supCode = w.supplierCode || '';
+              const workerType = isSupplierWorker(w) ? 'supplier' : 'company';
+              return { workerId: w.id, workerName: w.name, companyId: w.companyId || '', supplierCode: supCode, workerType, role: w.role || '', hours, ot, status: d.status, photoDataUrl: d.photoDataUrl || '', photoTimestamp: d.photoTimestamp || '', notes: d.notes || '', dailyRate, cost };
             });
             const submittedAt = new Date().toLocaleString(appLang === 'en' ? 'en-GB' : 'ar-EG');
             const report = { id: sheetId, date: ui.laborDate, engineerName: session.fullName, submittedAt, rows };
@@ -1804,6 +1916,8 @@
                 date: ui.laborDate,
                 workerId: r.workerId,
                 companyId: r.companyId,
+                supplierCode: r.supplierCode,
+                workerType: r.workerType,
                 workerName: r.workerName,
                 role: r.role,
                 days: Number(((r.hours + r.ot) / 8).toFixed(2)),
@@ -2203,18 +2317,63 @@
       }
 
       function openNewWorkerModal(p, onAdded) {
-        openModal(L('حفظ عامل جديد في سجل المشروع', 'Save New Worker to Project Registry'), `<form id="wf" class="space-y-3"><input name="companyId" required dir="ltr" placeholder="${L('Company ID (مثال: EMP-1005)', 'Company ID (e.g. EMP-1005)')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono"/><input name="name" required placeholder="${L('اسم العامل الكامل', 'Worker Full Name')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="role" required placeholder="${L('المهنة / التخصص', 'Trade / Role')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>${isAdmin() ? `<input name="dailyRate" type="number" step="1" required placeholder="${L(`اليومية (${esc(db.currency)})`, `Daily Rate (${esc(db.currency)})`)}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>` : ''}<button class="marine-btn w-full py-2 rounded-xl font-bold cursor-pointer">${L('حفظ العامل', 'Save Worker')}</button></form>`);
+        openModal(L('حفظ عامل جديد في سجل المشروع', 'Save New Worker to Project Registry'), `
+          <form id="wf" class="space-y-3 text-xs sm:text-sm">
+            <div>
+              <label class="block text-xs font-bold mb-1 text-[var(--muted-foreground)]">${L('نوع العامل', 'Worker Type')}</label>
+              <select id="wfType" name="workerType" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] font-bold">
+                <option value="company">${L('عامل شركة (Company Worker)', 'Company Worker')}</option>
+                <option value="supplier">${L('عامل مورد خارجي (Supplier — SUPPL-)', 'Supplier Worker (SUPPL-)')}</option>
+              </select>
+            </div>
+            <div id="wfCompWrap">
+              <label class="block text-xs font-bold mb-1 text-[var(--muted-foreground)]">Company ID</label>
+              <input name="companyId" dir="ltr" placeholder="${L('مثال: EMP-1005', 'e.g. EMP-1005')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono"/>
+            </div>
+            <div id="wfSupplWrap" class="hidden">
+              <label class="block text-xs font-bold mb-1 text-amber-700">${L('كود عامل المورد (Supplier Code)', 'Supplier Worker Code')}</label>
+              <div dir="ltr" class="flex items-center rounded-lg border-2 border-amber-400 bg-[var(--background)] overflow-hidden">
+                <span class="px-3 py-2 bg-amber-100 text-amber-900 font-mono font-extrabold text-xs shrink-0 select-none border-r border-amber-300">SUPPL-</span>
+                <input name="supplierSuffix" placeholder="${L('أدخل رقم/كود المورد (مثال: 2045)', 'Enter supplier code (e.g. 2045)')}" class="w-full px-3 py-2 bg-transparent font-mono font-bold focus:outline-none"/>
+              </div>
+            </div>
+            <input name="name" required placeholder="${L('اسم العامل الكامل', 'Worker Full Name')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>
+            <input name="role" required placeholder="${L('المسمى الوظيفي / التخصص', 'Job Title / Role')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>
+            ${isAdmin() ? `<input name="dailyRate" type="number" step="1" required placeholder="${L(`اليومية (${esc(db.currency)})`, `Daily Rate (${esc(db.currency)})`)}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>` : ''}
+            <button class="marine-btn w-full py-2.5 rounded-xl font-bold cursor-pointer">${L('حفظ العامل وإضافته للشيت', 'Save & Add to Sheet')}</button>
+          </form>
+        `);
+        const typeSel = document.getElementById('wfType');
+        const compWrap = document.getElementById('wfCompWrap');
+        const supplWrap = document.getElementById('wfSupplWrap');
+        typeSel.onchange = () => {
+          const isSup = typeSel.value === 'supplier';
+          supplWrap.classList.toggle('hidden', !isSup);
+          compWrap.classList.toggle('opacity-60', isSup);
+        };
         document.getElementById('wf').onsubmit = (e) => {
           e.preventDefault();
           const fd = new FormData(e.target);
-          const cid = String(fd.get('companyId')).trim();
-          const nw = { id: `w-${Date.now()}`, companyId: cid, name: String(fd.get('name')).trim(), role: String(fd.get('role')).trim(), dailyRate: parseFloat(fd.get('dailyRate')) || 150 };
+          const wType = String(fd.get('workerType') || 'company');
+          const cid = String(fd.get('companyId') || '').trim();
+          const supCode = normalizeSupplierCode(fd.get('supplierSuffix'));
+          if (wType === 'company' && !cid) return toast(L('أدخل Company ID للعامل', 'Please enter Company ID'), 'error');
+          if (wType === 'supplier' && !supCode) return toast(L('أدخل كود العامل بعد SUPPL-', 'Please enter the code after SUPPL-'), 'error');
+          const nw = {
+            id: `w-${Date.now()}`,
+            workerType: supCode ? 'supplier' : wType,
+            companyId: cid,
+            supplierCode: supCode,
+            name: String(fd.get('name')).trim(),
+            role: String(fd.get('role')).trim(),
+            dailyRate: parseFloat(fd.get('dailyRate')) || 150
+          };
           p.workers.push(nw);
           saveDB();
           closeModal();
           if (typeof onAdded === 'function') onAdded(nw);
           else renderAll();
-          toast(L(`تم حفظ العامل (${cid})`, `Worker saved (${cid})`));
+          toast(L(`تم حفظ العامل (${supCode || cid})`, `Worker saved (${supCode || cid})`));
         };
       }
 
