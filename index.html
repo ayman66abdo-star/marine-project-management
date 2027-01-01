@@ -1019,214 +1019,305 @@
       }
 
       // ============================================================
-      // ICON 1: METHOD STATEMENT (Search Activity -> Approved MS)
-      // Helper to resolve stored or session PDF URL
+      // UNIFIED PDF FILE CARD HELPERS (iPhone & Desktop friendly)
+      // ============================================================
       function getPdfUrl(key, item) {
         return ui.pdfBlobs[key] || item?.pdfDataUrl || item?.docUrl || '';
+      }
+
+      function resolvePdfBlobUrl(key, url) {
+        if (!url) return '';
+        if (url.startsWith('blob:') || url.startsWith('http://') || url.startsWith('https://')) return url;
+        if (url.startsWith('data:')) {
+          try {
+            if (ui.pdfBlobs[key] && ui.pdfBlobs[key].startsWith('blob:')) return ui.pdfBlobs[key];
+            const parts = url.split(',');
+            const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'application/pdf';
+            const bin = atob(parts[1] || '');
+            const arr = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+            const blobUrl = URL.createObjectURL(new Blob([arr], { type: mime }));
+            ui.pdfBlobs[key] = blobUrl;
+            return blobUrl;
+          } catch (_) {
+            return url;
+          }
+        }
+        return url;
+      }
+
+      function openPdfFile(key, item) {
+        const raw = getPdfUrl(key, item);
+        if (!raw) return toast(L('لا يوجد ملف PDF مرفق بعد', 'No PDF attached yet'), 'warning');
+        const url = resolvePdfBlobUrl(key, raw);
+        const a = document.createElement('a');
+        a.href = url;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+
+      function downloadPdfFile(key, item, fallbackName) {
+        const raw = getPdfUrl(key, item);
+        if (!raw) return toast(L('لا يوجد ملف PDF مرفق بعد', 'No PDF attached yet'), 'warning');
+        const url = resolvePdfBlobUrl(key, raw);
+        const fname = item?.pdfName || fallbackName || 'document.pdf';
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fname;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+
+      function renderPdfFileCard({ key, item, badgeText, titleText, metaText, fallbackName, canDelete }) {
+        const url = getPdfUrl(key, item);
+        const fname = item?.pdfName || fallbackName || 'document.pdf';
+        const hasFile = Boolean(url);
+        const sizeLabel = item?.pdfSizeKb ? `${fmt(item.pdfSizeKb, 0)} KB` : '';
+
+        return `
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex flex-col gap-3 transition hover:border-[#2563eb]/50">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${badgeText ? `<span class="badge-marine font-mono text-[11px] font-bold px-2 py-0.5 rounded">${esc(badgeText)}</span>` : ''}
+                <span class="${hasFile ? 'badge-success' : 'badge-neutral'} text-[11px] font-bold px-2 py-0.5 rounded-full">
+                  ${hasFile ? 'PDF Ready' : L('بدون PDF', 'No PDF')}
+                </span>
+              </div>
+              ${canDelete ? `<button type="button" data-fdel="${esc(key)}" class="text-xs font-semibold text-[var(--error)] hover:underline cursor-pointer shrink-0">${L('حذف', 'Delete')}</button>` : ''}
+            </div>
+
+            <div class="space-y-0.5">
+              <div class="font-bold text-sm sm:text-base leading-snug text-[var(--foreground)]">${esc(titleText)}</div>
+              ${metaText ? `<div class="text-xs text-[var(--muted-foreground)]">${esc(metaText)}</div>` : ''}
+            </div>
+
+            ${hasFile ? `
+              <button type="button" data-fopen="${esc(key)}" class="w-full flex items-center gap-3 p-3 rounded-xl bg-[color-mix(in_srgb,#2563eb_6%,var(--background))] border border-[color-mix(in_srgb,#2563eb_24%,var(--border))] hover:border-[#2563eb] transition cursor-pointer ${appLang === 'en' ? 'text-left' : 'text-right'}">
+                <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style="background: #dc2626; color: #fff;">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><text x="12" y="17.5" text-anchor="middle" font-size="6.5" font-weight="bold" fill="currentColor" stroke="none">PDF</text></svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="text-xs sm:text-sm font-bold text-[var(--foreground)] truncate" dir="ltr">${esc(fname)}</div>
+                  <div class="text-[11px] text-[#2563eb] font-medium mt-0.5">${L('اضغط لفتح الملف', 'Tap to open PDF')}${sizeLabel ? ` · ${sizeLabel}` : ''}</div>
+                </div>
+                <svg class="shrink-0 text-[#2563eb]" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+              </button>
+            ` : `
+              <div class="w-full p-3.5 rounded-xl surface-subtle border border-dashed border-[var(--border)] text-center text-xs text-[var(--muted-foreground)]">
+                ${L('لم يتم رفع ملف PDF بعد', 'No PDF file uploaded yet')}
+              </div>
+            `}
+
+            <div class="flex flex-wrap items-center gap-2 pt-1 no-print">
+              ${hasFile ? `
+                <button type="button" data-fopen="${esc(key)}" class="flex-1 min-w-[90px] py-2 px-3 rounded-xl text-xs font-bold badge-marine cursor-pointer flex items-center justify-center gap-1.5">
+                  <span>${L('فتح الملف', 'Open')}</span><span>↗</span>
+                </button>
+                <button type="button" data-fdl="${esc(key)}" class="flex-1 min-w-[90px] py-2 px-3 rounded-xl text-xs font-bold badge-success cursor-pointer flex items-center justify-center gap-1.5">
+                  <span>${L('تحميل', 'Download')}</span><span>↓</span>
+                </button>
+              ` : ''}
+              ${isAdmin() ? `
+                <button type="button" data-fup="${esc(key)}" class="${hasFile ? '' : 'flex-1'} py-2 px-3 rounded-xl text-xs font-bold marine-btn cursor-pointer flex items-center justify-center gap-1.5">
+                  <span>${hasFile ? L('تغيير PDF ↑', 'Replace ↑') : L('رفع PDF ↑', 'Upload PDF ↑')}</span>
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }
+
+      function bindPdfCardEvents(container, lookupMap, onDelete) {
+        container.querySelectorAll('[data-fopen]').forEach(el => {
+          el.onclick = () => {
+            const entry = lookupMap[el.dataset.fopen];
+            if (entry) openPdfFile(el.dataset.fopen, entry.item);
+          };
+        });
+        container.querySelectorAll('[data-fdl]').forEach(el => {
+          el.onclick = () => {
+            const entry = lookupMap[el.dataset.fdl];
+            if (entry) downloadPdfFile(el.dataset.fdl, entry.item, entry.fallbackName);
+          };
+        });
+        container.querySelectorAll('[data-fup]').forEach(el => {
+          el.onclick = () => {
+            const entry = lookupMap[el.dataset.fup];
+            if (entry) attachPdfToItem(el.dataset.fup, entry.item, entry.fallbackName);
+          };
+        });
+        if (onDelete) {
+          container.querySelectorAll('[data-fdel]').forEach(el => {
+            el.onclick = () => onDelete(el.dataset.fdel);
+          });
+        }
       }
 
       function attachPdfToItem(key, item, label) {
         ui.pendingPdfCb = (file) => {
           const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
-          if (!isPdf) return toast(appLang === 'en' ? 'Please select a PDF file only' : 'يرجى اختيار ملف بصيغة PDF فقط', 'error');
+          if (!isPdf) return toast(L('يرجى اختيار ملف بصيغة PDF فقط', 'Please select a PDF file only'), 'error');
           const blobUrl = URL.createObjectURL(file);
           ui.pdfBlobs[key] = blobUrl;
           item.pdfName = file.name;
+          item.pdfSizeKb = Math.max(1, Math.round(file.size / 1024));
           if (file.size <= 2.5 * 1024 * 1024) {
             const reader = new FileReader();
             reader.onload = () => {
               item.pdfDataUrl = reader.result;
               saveDB();
               renderAll();
-              toast(appLang === 'en' ? `PDF uploaded & saved: ${file.name}` : `تم رفع وحفظ ملف PDF: ${file.name}`);
+              toast(L(`تم رفع وحفظ ملف PDF: ${file.name}`, `PDF uploaded & saved: ${file.name}`));
             };
             reader.readAsDataURL(file);
           } else {
             saveDB();
             renderAll();
-            toast(appLang === 'en' ? `PDF attached for this session (>2.5MB): ${file.name}` : `تم إرفاق ملف PDF للجلسة الحالية (أكبر من 2.5MB): ${file.name}`, 'warning');
+            toast(L(`تم إرفاق ملف PDF للجلسة الحالية (>2.5MB): ${file.name}`, `PDF attached for this session (>2.5MB): ${file.name}`), 'warning');
           }
         };
         document.getElementById('pdfAttachInput').click();
       }
 
+      // ============================================================
+      // ICON 1: METHOD STATEMENT (Unified PDF File Cards)
+      // ============================================================
       function renderMsScreen(main, p) {
         const q = ui.msQuery.trim().toLowerCase();
-        const matches = p.methodStatements.filter(m => !q || `${m.activity} ${m.title} ${m.code}`.toLowerCase().includes(q));
-        const selected = p.methodStatements.find(m => m.id === ui.selectedMsId) || matches[0] || null;
-        if (selected) ui.selectedMsId = selected.id;
-        const msPdfUrl = selected ? getPdfUrl(`ms_${selected.id}`, selected) : '';
-        const msPdfName = selected?.pdfName || `${selected?.code || 'method-statement'}.pdf`;
+        const matches = p.methodStatements.filter(m => !q || `${m.activity} ${m.title} ${m.code} ${m.pdfName || ''}`.toLowerCase().includes(q));
+        const lookup = {};
 
         main.innerHTML = `
-          ${backBar(appLang === 'en' ? `Back to ${p.name}` : `العودة لأيقونات ${p.name}`)}
+          ${backBar(L(`العودة لأيقونات ${p.name}`, `Back to ${p.name}`))}
           <div class="space-y-4">
             <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 class="text-base sm:text-lg font-bold">Approved Method Statements</h2>
-                  <p class="text-xs text-[var(--muted-foreground)]">${appLang === 'en' ? 'Search activity to open or download the approved PDF' : 'اكتب أو اختر النشاط لفتح أو تحميل ملف PDF المعتمد'}</p>
+                  <p class="text-xs text-[var(--muted-foreground)]">${L('اضغط على أي ملف لفتحه أو تحميله مباشرة', 'Tap any file card to open or download the PDF')}</p>
                 </div>
-                ${isAdmin() ? `<button id="btnAddMs" type="button" class="marine-btn px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer">${appLang === 'en' ? '+ Add Method Statement' : '+ إضافة Method Statement'}</button>` : ''}
+                ${isAdmin() ? `<button id="btnAddMs" type="button" class="marine-btn px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer">${L('+ إضافة Method Statement', '+ Add Method Statement')}</button>` : ''}
               </div>
               <input id="msActivitySearch" type="search" value="${esc(ui.msQuery)}" placeholder="Concrete repair / Crack repair injection / Thorma joint installation" class="w-full px-4 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-sm focus:outline-none focus:border-[#2563eb]" />
-              <div class="flex flex-wrap gap-2">
-                ${p.methodStatements.map(m => `<button type="button" data-pickms="${esc(m.id)}" class="px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer ${selected?.id === m.id ? 'marine-btn' : 'surface-subtle text-[var(--foreground)]'}">${esc(m.activity || m.title)}</button>`).join('')}
-              </div>
             </div>
 
-            ${selected ? `
-              <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-6 space-y-4">
-                <div class="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border)] pb-3">
-                  <div class="space-y-1">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span class="badge-marine font-mono text-xs px-2 py-0.5 rounded">${esc(selected.code)}</span>
-                      <span class="badge-success text-xs font-bold px-2.5 py-0.5 rounded-full">Approved</span>
-                      <span class="badge-neutral text-xs px-2 py-0.5 rounded-full">${esc(selected.revision)}</span>
-                    </div>
-                    <h3 class="text-lg font-bold">${esc(selected.title)}</h3>
-                    <div class="text-xs text-[var(--muted-foreground)]" dir="ltr">Activity: ${esc(selected.activity)} · Ref: ${esc(selected.standardRef || '—')}</div>
-                  </div>
-                  <div class="flex flex-wrap gap-2 no-print">
-                    <button id="btnPrintPage" type="button" class="px-3 py-1.5 rounded-lg text-xs border border-[var(--border)] cursor-pointer">${appLang === 'en' ? 'Print' : 'طباعة'}</button>
-                    ${msPdfUrl ? `<a href="${esc(msPdfUrl)}" download="${esc(msPdfName)}" class="px-3 py-1.5 rounded-lg text-xs font-semibold badge-success">${appLang === 'en' ? 'Download PDF ↓' : 'تحميل PDF ↓'}</a>` : ''}
-                    ${isAdmin() ? `<button id="btnAttachMsPdf" type="button" class="marine-btn px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer">${appLang === 'en' ? 'Upload PDF ↑' : 'رفع PDF ↑'}</button><button id="btnDelMs" type="button" class="px-3 py-1.5 rounded-lg text-xs text-[var(--error)] border border-[var(--border)] cursor-pointer">${appLang === 'en' ? 'Delete' : 'حذف'}</button>` : ''}
-                  </div>
-                </div>
-                ${msPdfUrl ? `
-                  <div class="space-y-2">
-                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span class="font-semibold text-[var(--foreground)]">PDF: ${esc(msPdfName)}</span>
-                      <div class="flex items-center gap-3">
-                        <a href="${esc(msPdfUrl)}" target="_blank" rel="noopener" class="font-semibold text-[#2563eb] hover:underline">${L('فتح PDF ↗', 'Open PDF ↗')}</a>
-                        <a href="${esc(msPdfUrl)}" download="${esc(msPdfName)}" class="font-semibold text-[var(--success)] hover:underline">${L('تحميل ↓', 'Download ↓')}</a>
-                      </div>
-                    </div>
-                    <iframe src="${esc(msPdfUrl)}" class="w-full h-[540px] rounded-xl border border-[var(--border)]"></iframe>
-                  </div>
-                ` : `<div class="rounded-xl p-8 surface-subtle border-2 border-dashed border-[var(--border)] text-center text-xs sm:text-sm text-[var(--muted-foreground)]">${L('لم يتم رفع ملف PDF بعد — اضغط «رفع PDF ↑» لإرفاق المستند المعتمد من الكمبيوتر أو اللابتوب.', 'No PDF uploaded yet — click "Upload PDF ↑" to attach the approved document from your computer.')}</div>`}
+            ${matches.length ? `
+              <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                ${matches.map(m => {
+                  const key = `ms_${m.id}`;
+                  const fallback = `${m.code || 'method-statement'}.pdf`;
+                  lookup[key] = { item: m, fallbackName: fallback };
+                  return renderPdfFileCard({
+                    key,
+                    item: m,
+                    badgeText: m.code,
+                    titleText: m.title || m.activity,
+                    metaText: `${m.activity || ''} · ${m.revision || 'Rev 01'}${m.approvedDate ? ` · ${m.approvedDate}` : ''}`,
+                    fallbackName: fallback,
+                    canDelete: isAdmin()
+                  });
+                }).join('')}
               </div>
-            ` : `<div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 text-center text-sm text-[var(--muted-foreground)]">${appLang === 'en' ? 'No matching results.' : 'لا توجد نتائج مطابقة لهذا النشاط.'}</div>`}
+            ` : `<div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 text-center text-sm text-[var(--muted-foreground)]">${L('لا توجد ملفات مطابقة لهذا النشاط.', 'No matching PDF files found.')}</div>`}
           </div>
         `;
         document.getElementById('btnBackHub').onclick = () => { ui.screen = 'hub'; renderAll(); };
         document.getElementById('msActivitySearch').oninput = (e) => { ui.msQuery = e.target.value; renderMsScreen(main, p); };
-        main.querySelectorAll('[data-pickms]').forEach(b => b.onclick = () => { ui.selectedMsId = b.dataset.pickms; renderMsScreen(main, p); });
-        const bp = document.getElementById('btnPrintPage'); if (bp) bp.onclick = () => window.print();
         const ba = document.getElementById('btnAddMs'); if (ba) ba.onclick = () => openMsModal(p);
-        const bat = document.getElementById('btnAttachMsPdf'); if (bat) bat.onclick = () => attachPdfToItem(`ms_${selected.id}`, selected, selected.code);
-        const bd = document.getElementById('btnDelMs'); if (bd) bd.onclick = () => { p.methodStatements = p.methodStatements.filter(x => x.id !== selected.id); saveDB(); renderAll(); toast(appLang === 'en' ? 'Deleted' : 'تم حذف المستند'); };
+        bindPdfCardEvents(main, lookup, (key) => {
+          const id = key.replace(/^ms_/, '');
+          p.methodStatements = p.methodStatements.filter(x => x.id !== id);
+          saveDB(); renderAll(); toast(L('تم حذف الملف', 'File deleted'));
+        });
       }
 
       // ============================================================
-      // ICON 2: APPROVED DRAWINGS (PDF UPLOAD + DOWNLOAD)
+      // ICON 2: APPROVED DRAWINGS (Unified PDF File Cards)
       // ============================================================
       function renderDrawingsScreen(main, p) {
+        const lookup = {};
         main.innerHTML = `
-          ${backBar(appLang === 'en' ? `Back to ${p.name}` : `العودة لأيقونات ${p.name}`)}
+          ${backBar(L(`العودة لأيقونات ${p.name}`, `Back to ${p.name}`))}
           <div class="space-y-4">
             <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 class="text-base sm:text-lg font-bold">Approved Drawings</h2>
-                <p class="text-xs text-[var(--muted-foreground)]">${appLang === 'en' ? `Consultant-approved PDF drawings for ${p.name}` : `اللوحات المعتمدة بصيغة PDF لمشروع ${p.name}`}</p>
+                <h2 class="text-base sm:text-lg font-bold">Approved Shop Drawings</h2>
+                <p class="text-xs text-[var(--muted-foreground)]">${L(`اضغط على أي لوحة لفتحها أو تحميلها — ${p.name}`, `Tap any drawing to open or download — ${p.name}`)}</p>
               </div>
-              ${isAdmin() ? `<button id="btnAddDrw" type="button" class="marine-btn px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer">${appLang === 'en' ? '+ Add Drawing' : '+ إضافة لوحة معتمدة'}</button>` : ''}
+              ${isAdmin() ? `<button id="btnAddDrw" type="button" class="marine-btn px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer">${L('+ إضافة لوحة معتمدة', '+ Add Drawing')}</button>` : ''}
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
               ${p.drawings.map(d => {
-                const url = getPdfUrl(`drw_${d.id}`, d);
-                const fname = d.pdfName || `${d.code}.pdf`;
-                return `
-                  <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex flex-col justify-between gap-3">
-                    <div class="space-y-1.5">
-                      <div class="flex justify-between gap-2"><span class="badge-marine font-mono text-xs px-2 py-0.5 rounded">${esc(d.code)}</span><span class="badge-success text-xs px-2 py-0.5 rounded-full">Approved</span></div>
-                      <div class="font-bold text-sm leading-snug">${esc(d.title)}</div>
-                      <div class="text-xs text-[var(--muted-foreground)]">${esc(d.discipline)} · ${esc(d.revision)} · ${esc(d.approvedDate)}</div>
-                      ${d.pdfName ? `<div class="text-[11px] font-mono text-[#2563eb] truncate">${esc(d.pdfName)}</div>` : ''}
-                    </div>
-                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)]">
-                      <div class="flex flex-wrap gap-1.5">
-                        ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener" class="badge-marine text-xs px-2.5 py-1 rounded-lg font-semibold">${appLang === 'en' ? 'Open ↗' : 'فتح ↗'}</a><a href="${esc(url)}" download="${esc(fname)}" class="badge-success text-xs px-2.5 py-1 rounded-lg font-semibold">${appLang === 'en' ? 'Download ↓' : 'تحميل ↓'}</a>` : `<span class="text-xs text-[var(--muted-foreground)]">${appLang === 'en' ? 'No PDF' : 'بدون PDF'}</span>`}
-                        ${isAdmin() ? `<button type="button" data-drwpdf="${esc(d.id)}" class="text-xs px-2.5 py-1 rounded-lg border border-[var(--border)] font-semibold cursor-pointer">${appLang === 'en' ? 'Upload PDF ↑' : 'رفع PDF ↑'}</button>` : ''}
-                      </div>
-                      ${isAdmin() ? `<button type="button" data-drwdel="${esc(d.id)}" class="text-xs text-[var(--error)] cursor-pointer">${appLang === 'en' ? 'Delete' : 'حذف'}</button>` : ''}
-                    </div>
-                  </div>
-                `;
-              }).join('')}
+                const key = `drw_${d.id}`;
+                const fallback = `${d.code}.pdf`;
+                lookup[key] = { item: d, fallbackName: fallback };
+                return renderPdfFileCard({
+                  key,
+                  item: d,
+                  badgeText: d.code,
+                  titleText: d.title,
+                  metaText: `${d.discipline || ''} · ${d.revision || 'Rev 01'} · ${d.approvedDate || ''}`,
+                  fallbackName: fallback,
+                  canDelete: isAdmin()
+                });
+              }).join('') || `<div class="col-span-full bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 text-center text-sm text-[var(--muted-foreground)]">${L('لا توجد لوحات معتمدة بعد.', 'No approved drawings yet.')}</div>`}
             </div>
           </div>
         `;
         document.getElementById('btnBackHub').onclick = () => { ui.screen = 'hub'; renderAll(); };
         const ba = document.getElementById('btnAddDrw'); if (ba) ba.onclick = () => openDrwModal(p);
-        main.querySelectorAll('[data-drwpdf]').forEach(b => b.onclick = () => {
-          const drw = p.drawings.find(x => x.id === b.dataset.drwpdf);
-          if (drw) attachPdfToItem(`drw_${drw.id}`, drw, drw.code);
+        bindPdfCardEvents(main, lookup, (key) => {
+          const id = key.replace(/^drw_/, '');
+          p.drawings = p.drawings.filter(x => x.id !== id);
+          saveDB(); renderAll(); toast(L('تم حذف اللوحة', 'Drawing deleted'));
         });
-        main.querySelectorAll('[data-drwdel]').forEach(b => b.onclick = () => { p.drawings = p.drawings.filter(x => x.id !== b.dataset.drwdel); saveDB(); renderAll(); });
       }
 
       // ============================================================
-      // ICON 3: RECOMMENDED MIX RATIOS (PDF UPLOAD + DOWNLOAD + CSV)
+      // ICON 3: RECOMMENDED MIX RATIOS (Unified PDF File Cards + CSV)
       // ============================================================
       function renderMixScreen(main, p) {
+        const lookup = {};
         main.innerHTML = `
-          ${backBar(appLang === 'en' ? `Back to ${p.name}` : `العودة لأيقونات ${p.name}`)}
+          ${backBar(L(`العودة لأيقونات ${p.name}`, `Back to ${p.name}`))}
           <div class="space-y-4">
             <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 class="text-base sm:text-lg font-bold">${appLang === 'en' ? 'Recommended Mix Ratios' : 'نسب الخلط الموصي بها (Mix Ratios)'}</h2>
-                <p class="text-xs text-[var(--muted-foreground)]">${appLang === 'en' ? 'Upload & download mix ratio sheets in PDF format from PC/laptop (or import CSV)' : 'ارفع وحمّل ملفات نسب الخلط بصيغة PDF من الكمبيوتر أو اللابتوب (أو استورد جدول CSV)'}</p>
+                <h2 class="text-base sm:text-lg font-bold">${L('نسب الخلط الموصي بها (Mix Ratios)', 'Recommended Mix Ratios')}</h2>
+                <p class="text-xs text-[var(--muted-foreground)]">${L('اضغط على أي ملف لفتحه أو تحميله بصيغة PDF', 'Tap any file card to open or download the PDF sheet')}</p>
               </div>
-              ${isAdmin() ? `<div class="flex flex-wrap gap-2"><button id="btnImportMixCsv" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold border border-[var(--border)] cursor-pointer">${appLang === 'en' ? 'Import CSV' : 'استيراد CSV'}</button><button id="btnAddMix" type="button" class="marine-btn px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer">${appLang === 'en' ? '+ Add Mix Ratio' : '+ إضافة نسبة خلط'}</button></div>` : ''}
+              ${isAdmin() ? `<div class="flex flex-wrap gap-2"><button id="btnImportMixCsv" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold border border-[var(--border)] cursor-pointer">${L('استيراد CSV', 'Import CSV')}</button><button id="btnAddMix" type="button" class="marine-btn px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer">${L('+ إضافة نسبة خلط', '+ Add Mix Ratio')}</button></div>` : ''}
             </div>
-            <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden">
-              <div class="overflow-x-auto">
-                <table class="w-full text-right border-collapse text-xs sm:text-sm">
-                  <thead>
-                    <tr class="surface-subtle text-xs text-[var(--muted-foreground)]">
-                      <th class="py-3 px-4">${appLang === 'en' ? 'Material / Mix' : 'المادة / الخلطة'}</th>
-                      <th class="py-3 px-3">${appLang === 'en' ? 'Ratio' : 'نسبة الخلط'}</th>
-                      <th class="py-3 px-3">${appLang === 'en' ? 'Components' : 'المكونات التفصيلية'}</th>
-                      <th class="py-3 px-3">${appLang === 'en' ? 'Unit' : 'الوحدة'}</th>
-                      <th class="py-3 px-3">PDF</th>
-                      ${isAdmin() ? `<th class="py-3 px-3">${appLang === 'en' ? 'Delete' : 'حذف'}</th>` : ''}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${p.mixRatios.map(r => {
-                      const url = getPdfUrl(`mx_${r.id}`, r);
-                      const fname = r.pdfName || `${r.name.replace(/\s+/g, '_')}.pdf`;
-                      return `
-                        <tr class="border-t border-[var(--border)] row-hover">
-                          <td class="py-3 px-4 font-bold">${esc(r.name)}${r.notes ? `<div class="text-[11px] font-normal text-[var(--muted-foreground)] mt-0.5">${esc(r.notes)}</div>` : ''}</td>
-                          <td class="py-3 px-3"><span class="badge-marine px-2 py-0.5 rounded text-xs font-semibold">${esc(r.ratio)}</span></td>
-                          <td class="py-3 px-3">${esc(r.materialsText)}</td>
-                          <td class="py-3 px-3 whitespace-nowrap">${esc(r.baseUnit)}</td>
-                          <td class="py-3 px-3 whitespace-nowrap">
-                            <div class="flex flex-wrap items-center gap-1.5">
-                              ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener" class="badge-marine text-xs px-2 py-0.5 rounded-lg font-semibold">${appLang === 'en' ? 'Open ↗' : 'فتح ↗'}</a><a href="${esc(url)}" download="${esc(fname)}" class="badge-success text-xs px-2 py-0.5 rounded-lg font-semibold">${appLang === 'en' ? 'Download ↓' : 'تحميل ↓'}</a>` : ''}
-                              ${isAdmin() ? `<button type="button" data-mxpdf="${esc(r.id)}" class="text-xs px-2 py-0.5 rounded-lg border border-[var(--border)] font-semibold cursor-pointer">${url ? (appLang === 'en' ? 'Replace' : 'تغيير') : (appLang === 'en' ? 'Upload PDF ↑' : 'رفع PDF ↑')}</button>` : (!url ? `<span class="text-xs text-[var(--muted-foreground)]">—</span>` : '')}
-                            </div>
-                          </td>
-                          ${isAdmin() ? `<td class="py-3 px-3"><button type="button" data-mxdel="${esc(r.id)}" class="text-xs text-[var(--error)] cursor-pointer">${appLang === 'en' ? 'Delete' : 'حذف'}</button></td>` : ''}
-                        </tr>
-                      `;
-                    }).join('')}
-                  </tbody>
-                </table>
-              </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              ${p.mixRatios.map(r => {
+                const key = `mx_${r.id}`;
+                const fallback = `${r.name.replace(/\s+/g, '_')}.pdf`;
+                lookup[key] = { item: r, fallbackName: fallback };
+                return renderPdfFileCard({
+                  key,
+                  item: r,
+                  badgeText: r.ratio || r.baseUnit,
+                  titleText: r.name,
+                  metaText: `${r.materialsText || ''}${r.baseUnit ? ` · ${r.baseUnit}` : ''}${r.notes ? ` · ${r.notes}` : ''}`,
+                  fallbackName: fallback,
+                  canDelete: isAdmin()
+                });
+              }).join('') || `<div class="col-span-full bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 text-center text-sm text-[var(--muted-foreground)]">${L('لا توجد نسب خلط مسجلة بعد.', 'No mix ratios added yet.')}</div>`}
             </div>
           </div>
         `;
         document.getElementById('btnBackHub').onclick = () => { ui.screen = 'hub'; renderAll(); };
         const ba = document.getElementById('btnAddMix'); if (ba) ba.onclick = () => openMixModal(p);
         const bi = document.getElementById('btnImportMixCsv'); if (bi) bi.onclick = () => document.getElementById('mixCsvInput').click();
-        main.querySelectorAll('[data-mxpdf]').forEach(b => b.onclick = () => {
-          const mx = p.mixRatios.find(x => x.id === b.dataset.mxpdf);
-          if (mx) attachPdfToItem(`mx_${mx.id}`, mx, mx.name);
+        bindPdfCardEvents(main, lookup, (key) => {
+          const id = key.replace(/^mx_/, '');
+          p.mixRatios = p.mixRatios.filter(x => x.id !== id);
+          saveDB(); renderAll(); toast(L('تم حذف الملف', 'File deleted'));
         });
-        main.querySelectorAll('[data-mxdel]').forEach(b => b.onclick = () => { p.mixRatios = p.mixRatios.filter(x => x.id !== b.dataset.mxdel); saveDB(); renderAll(); });
       }
 
       // ============================================================
