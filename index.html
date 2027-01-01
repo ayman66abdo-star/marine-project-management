@@ -847,6 +847,7 @@
         const crumb = document.getElementById('headerBreadcrumb');
         if (ui.screen === 'projects') crumb.textContent = tr('pickProj');
         else if (ui.screen === 'users') crumb.textContent = tr('usersTitle');
+        else if (ui.screen === 'dcr') crumb.textContent = 'Daily comprehensive report (DCR)';
         else crumb.textContent = p ? `${p.name} (${p.code})` : tr('pickProj');
 
         document.getElementById('notifWrapper').classList.toggle('hidden', !isAdmin());
@@ -900,6 +901,7 @@
 
         if (ui.screen === 'projects') return renderProjectsScreen(main);
         if (ui.screen === 'users' && isAdmin()) return renderUsersScreen(main);
+        if (ui.screen === 'dcr') return renderDcrScreen(main);
         if (!p) return renderProjectsScreen(main);
         if (ui.screen === 'hub') return renderProjectHub(main, p);
         if (ui.screen === 'ms') return renderMsScreen(main, p);
@@ -922,6 +924,11 @@
         const projects = getVisibleProjects();
         const pendingUsers = db.users.filter(u => u.status === 'pending').length;
 
+        const pendingEqAll = projects.reduce((a, pr) => a + (pr.equipmentRequests || []).filter(r => r.status === 'pending').length, 0);
+        const totalWorkersAll = projects.reduce((a, pr) => a + (pr.workers || []).length, 0);
+        const totalEquipAll = projects.reduce((a, pr) => a + (pr.equipmentLogs || []).length, 0);
+        const totalMatAll = projects.reduce((a, pr) => a + (pr.materialLogs || []).length, 0);
+
         main.innerHTML = `
           <div class="space-y-6">
             <div class="flex flex-wrap items-center justify-between gap-3">
@@ -930,12 +937,65 @@
                 <p class="text-xs sm:text-sm text-[var(--muted-foreground)]">${L('اضغط على أيقونة المشروع لعرض المستندات والتقارير اليومية الخاصة به', 'Click a project card to open its documents and daily reports')}</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
+                <button id="btnGoDcrTop" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#0f296b] text-white hover:opacity-95 cursor-pointer flex items-center gap-1.5 shadow-sm">
+                  📊 DCR
+                </button>
                 ${isAdmin() ? `
                   <button id="btnGoUsers" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-[var(--card)] border border-[var(--border)] hover:border-[#2563eb] cursor-pointer">
                     ${L('المستخدمون والصلاحيات', 'Users & Permissions')} ${pendingUsers ? `<span class="badge-warning px-1.5 py-0 rounded-full mr-1">${pendingUsers}</span>` : ''}
                   </button>
                   <button id="btnNewProject" type="button" class="marine-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold cursor-pointer">${L('+ إضافة مشروع', '+ Add Project')}</button>
                 ` : ''}
+              </div>
+            </div>
+
+            <!-- Daily Comprehensive Report (DCR) Hub Card -->
+            <div class="rounded-2xl border border-blue-200 dark:border-blue-900 bg-gradient-to-br from-[#0f296b] via-[#1d4ed8] to-[#2563eb] text-white p-4 sm:p-5 shadow-lg space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0" style="background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.28);">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-base sm:text-lg font-extrabold leading-tight" dir="ltr">Daily comprehensive report (DCR)</div>
+                    <div class="text-xs text-blue-100 mt-0.5">${L(`تجميع شامل لكل الجسور والأنفاق والمواقع (${projects.length} مشاريع) — اضغط على أي قسم لعرض الإجماليات`, `Unified report across all bridges, tunnels & sites (${projects.length} projects) — tap any category for totals`)}</div>
+                  </div>
+                </div>
+                <button id="btnOpenDcrAll" type="button" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-white text-[#0f296b] hover:bg-blue-50 cursor-pointer shadow shrink-0">${L('فتح التقرير الشامل', 'Open Full DCR')}</button>
+              </div>
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <button type="button" data-dcr-tab="labor" class="text-start rounded-xl p-3 cursor-pointer transition hover:scale-[1.01]" style="background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.24);">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-lg">👷</span>
+                    <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/20">${totalWorkersAll}</span>
+                  </div>
+                  <div class="text-xs font-bold mt-1.5" dir="ltr">DCR — Labor Attendance</div>
+                  <div class="text-[11px] text-blue-100">${L('إجمالي عمال كل المواقع', 'All sites workers')}</div>
+                </button>
+                <button type="button" data-dcr-tab="equipment" class="text-start rounded-xl p-3 cursor-pointer transition hover:scale-[1.01]" style="background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.24);">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-lg">🏗️</span>
+                    <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/20">${totalEquipAll}${pendingEqAll ? ` · +${pendingEqAll}` : ''}</span>
+                  </div>
+                  <div class="text-xs font-bold mt-1.5" dir="ltr">DCR — Equipment</div>
+                  <div class="text-[11px] text-blue-100">${L('المعدات والطلبات المعلقة', 'Equipment & requests')}</div>
+                </button>
+                <button type="button" data-dcr-tab="materials" class="text-start rounded-xl p-3 cursor-pointer transition hover:scale-[1.01]" style="background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.24);">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-lg">🧱</span>
+                    <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/20">${totalMatAll}</span>
+                  </div>
+                  <div class="text-xs font-bold mt-1.5" dir="ltr">DCR — Materials Used</div>
+                  <div class="text-[11px] text-blue-100">${L('إجمالي الخامات المستخدمة', 'All sites materials')}</div>
+                </button>
+                <button type="button" data-dcr-tab="summary" class="text-start rounded-xl p-3 cursor-pointer transition hover:scale-[1.01]" style="background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.24);">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-lg">📈</span>
+                    <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/20">${projects.length}</span>
+                  </div>
+                  <div class="text-xs font-bold mt-1.5" dir="ltr">DCR — All Summary</div>
+                  <div class="text-[11px] text-blue-100">${L('ملخص وتكاليف كل المواقع', 'Totals across all sites')}</div>
+                </button>
               </div>
             </div>
 
@@ -966,8 +1026,435 @@
           </div>
         `;
         main.querySelectorAll('[data-pickproj]').forEach(b => b.onclick = () => { ui.projectId = b.dataset.pickproj; ui.screen = 'hub'; renderAll(); });
+        main.querySelectorAll('[data-dcr-tab]').forEach(b => b.onclick = () => { ui.dcrTab = b.dataset.dcrTab; ui.screen = 'dcr'; renderAll(); });
+        document.getElementById('btnGoDcrTop').onclick = () => { if (!ui.dcrTab) ui.dcrTab = 'labor'; ui.screen = 'dcr'; renderAll(); };
+        document.getElementById('btnOpenDcrAll').onclick = () => { ui.dcrTab = 'summary'; ui.screen = 'dcr'; renderAll(); };
         const bn = document.getElementById('btnNewProject'); if (bn) bn.onclick = openNewProjectModal;
         const bu = document.getElementById('btnGoUsers'); if (bu) bu.onclick = () => { ui.screen = 'users'; renderAll(); };
+      }
+
+      // ============================================================
+      // DAILY COMPREHENSIVE REPORT (DCR) — ALL PROJECTS AGGREGATED
+      // ============================================================
+      function collectDcrData(projects, dateFilter) {
+        const matchDate = (d) => !dateFilter || d === dateFilter;
+
+        // 1. LABOR across all sites
+        const laborRows = [];
+        projects.forEach(p => {
+          ensureLaborData(p);
+          const sheets = (p.attendanceSheets || []).filter(s => matchDate(s.date));
+          const coveredSheetIds = new Set(sheets.map(s => s.id));
+          sheets.forEach(s => {
+            (s.rows || []).forEach(r => {
+              laborRows.push({
+                projectId: p.id, projectName: p.name, projectCode: p.code || '',
+                date: s.date, engineerName: s.engineerName,
+                workerName: r.workerName, companyId: r.companyId || '',
+                supplierCode: r.supplierCode || '',
+                workerType: isSupplierWorker(r) ? 'supplier' : 'company',
+                role: r.role || '', hours: Number(r.hours || 0), ot: Number(r.ot || 0),
+                status: r.status || 'present', notes: r.notes || '', cost: Number(r.cost || 0)
+              });
+            });
+          });
+          // Include standalone laborLogs not already covered by a submitted attendance sheet
+          (p.laborLogs || []).filter(l => matchDate(l.date) && (!l.sheetId || !coveredSheetIds.has(l.sheetId))).forEach(l => {
+            const hrs = Number(l.days || 1) * 8;
+            laborRows.push({
+              projectId: p.id, projectName: p.name, projectCode: p.code || '',
+              date: l.date, engineerName: l.engineerName || '',
+              workerName: l.workerName || '', companyId: l.companyId || '',
+              supplierCode: l.supplierCode || '',
+              workerType: isSupplierWorker(l) ? 'supplier' : 'company',
+              role: l.role || '', hours: hrs, ot: 0,
+              status: 'present', notes: '', cost: Number(l.totalCost || 0)
+            });
+          });
+        });
+
+        // 2. EQUIPMENT & REQUESTS across all sites
+        const equipRows = [];
+        const eqReqRows = [];
+        projects.forEach(p => {
+          (p.equipmentLogs || []).filter(e => matchDate(e.date)).forEach(e => {
+            equipRows.push({
+              projectId: p.id, projectName: p.name, projectCode: p.code || '',
+              date: e.date, equipName: e.equipName, ownership: e.ownership || 'external',
+              days: Number(e.days || 0), dailyCost: Number(e.dailyCost || 0),
+              totalCost: Number(e.totalCost || 0), engineerName: e.engineerName || ''
+            });
+          });
+          (p.equipmentRequests || []).filter(r => r.status === 'pending').forEach(r => {
+            eqReqRows.push({
+              reqId: r.id, projectId: p.id, projectName: p.name, projectCode: p.code || '',
+              date: r.date, equipName: r.equipName, location: r.location || '',
+              durationDays: Number(r.durationDays || 1), notes: r.notes || '',
+              requestedBy: r.requestedBy || '', status: r.status
+            });
+          });
+        });
+
+        // 3. MATERIALS across all sites
+        const matRows = [];
+        const matAggMap = {};
+        projects.forEach(p => {
+          (p.materialLogs || []).filter(m => matchDate(m.date)).forEach(m => {
+            matRows.push({
+              projectId: p.id, projectName: p.name, projectCode: p.code || '',
+              date: m.date, name: m.name, unit: m.unit || '',
+              qty: Number(m.qty || 0), unitCost: Number(m.unitCost || 0),
+              totalCost: Number(m.totalCost || 0), engineerName: m.engineerName || '', notes: m.notes || ''
+            });
+            const key = `${String(m.name || '').trim().toLowerCase()}__${String(m.unit || '').trim().toLowerCase()}`;
+            if (!matAggMap[key]) matAggMap[key] = { name: m.name, unit: m.unit || '', qty: 0, totalCost: 0, sites: new Set() };
+            matAggMap[key].qty += Number(m.qty || 0);
+            matAggMap[key].totalCost += Number(m.totalCost || 0);
+            matAggMap[key].sites.add(p.name);
+          });
+        });
+        const matAgg = Object.values(matAggMap).map(x => ({ ...x, sitesCount: x.sites.size, sitesList: Array.from(x.sites).join(', ') }));
+
+        // 4. PROJECT SUMMARY across all sites
+        const byProject = projects.map(p => {
+          const pLab = laborRows.filter(x => x.projectId === p.id);
+          const pEq = equipRows.filter(x => x.projectId === p.id);
+          const pMat = matRows.filter(x => x.projectId === p.id);
+          const pReq = eqReqRows.filter(x => x.projectId === p.id);
+          const pComp = (p.completedLogs || []).filter(c => matchDate(c.date));
+          const present = pLab.filter(x => x.status === 'present').length;
+          const absent = pLab.filter(x => x.status === 'absent').length;
+          const sick = pLab.filter(x => x.status === 'sick').length;
+          const annual = pLab.filter(x => x.status === 'annual').length;
+          const laborCost = pLab.reduce((a, x) => a + x.cost, 0);
+          const equipCost = pEq.reduce((a, x) => a + x.totalCost, 0);
+          const matCost = pMat.reduce((a, x) => a + x.totalCost, 0);
+          const revenue = pComp.reduce((a, x) => a + Number(x.totalRevenue || 0), 0);
+          const directCost = laborCost + equipCost + matCost;
+          return {
+            projectId: p.id, name: p.name, code: p.code || '',
+            workersTotal: pLab.length, present, absent, sick, annual,
+            hours: pLab.reduce((a, x) => a + x.hours, 0),
+            ot: pLab.reduce((a, x) => a + x.ot, 0),
+            laborCost, equipCount: pEq.length, pendingEq: pReq.length, equipCost,
+            matCount: pMat.length, matCost, revenue, directCost, net: revenue - directCost
+          };
+        });
+
+        return { laborRows, equipRows, eqReqRows, matRows, matAgg, byProject };
+      }
+
+      function printDcrReport(tab, data, dateFilter) {
+        const logoSrc = document.querySelector('header img[alt="EGIS Logo"]')?.src || '';
+        const dir = appLang === 'en' ? 'ltr' : 'rtl';
+        const periodLabel = dateFilter || L('كل التواريخ', 'All Dates');
+        const tabTitles = {
+          labor: L('التقرير الشامل لحضور العمال (DCR — Labor Attendance)', 'DCR — Labor Attendance'),
+          equipment: L('التقرير الشامل للمعدات والطلبات (DCR — Equipment)', 'DCR — Equipment'),
+          materials: L('التقرير الشامل للمواد المستخدمة (DCR — Materials Used)', 'DCR — Materials Used'),
+          summary: L('التقرير اليومي الشامل لجميع العناصر (DCR — Full Summary)', 'DCR — All Elements Summary')
+        };
+        const labKpi = computeSheetTotals(data.laborRows);
+        const totalEqCost = data.equipRows.reduce((a, x) => a + x.totalCost, 0);
+        const totalMatCost = data.matRows.reduce((a, x) => a + x.totalCost, 0);
+        const totalRev = data.byProject.reduce((a, x) => a + x.revenue, 0);
+        const totalDirect = labKpi.totalCost + totalEqCost + totalMatCost;
+
+        let bodyHtml = '';
+        if (tab === 'labor') {
+          bodyHtml = `
+            <table class="print-table">
+              <thead><tr>
+                <th>#</th><th>${L('المشروع', 'Site')}</th><th>${L('التاريخ', 'Date')}</th>
+                <th>${L('اسم العامل', 'Worker')}</th><th>Company ID</th><th>SUPPL</th>
+                <th>${L('الوظيفة', 'Role')}</th><th>${L('ساعات', 'Hrs')}</th><th>OT</th>
+                <th>${L('الحالة', 'Status')}</th>
+              </tr></thead>
+              <tbody>${data.laborRows.map((r, i) => {
+                const st = getStatusMeta(r.status);
+                return `<tr><td>${i+1}</td><td>${esc(r.projectName)}</td><td>${esc(r.date)}</td><td>${esc(r.workerName)}</td><td style="font-family:monospace;">${esc(r.companyId||'-')}</td><td style="font-family:monospace;">${esc(r.supplierCode||'-')}</td><td>${esc(r.role)}</td><td style="text-align:center;">${r.hours}</td><td style="text-align:center;">${r.ot}</td><td><span class="print-badge" style="background:${st.bg};color:${st.fg};">${st.label}</span></td></tr>`;
+              }).join('')}</tbody>
+            </table>`;
+        } else if (tab === 'equipment') {
+          bodyHtml = `
+            <table class="print-table">
+              <thead><tr>
+                <th>#</th><th>${L('المشروع', 'Site')}</th><th>${L('التاريخ', 'Date')}</th>
+                <th>${L('المعدة', 'Equipment')}</th><th>${L('الملكية', 'Ownership')}</th>
+                <th>${L('الأيام', 'Days')}</th>${isAdmin() ? `<th>${L('التكلفة', 'Total Cost')}</th>` : ''}
+              </tr></thead>
+              <tbody>${data.equipRows.map((e, i) => `<tr><td>${i+1}</td><td>${esc(e.projectName)}</td><td>${esc(e.date)}</td><td>${esc(e.equipName)}</td><td>${e.ownership === 'company' ? L('ملك الشركة', 'Company') : L('إيجار خارجي', 'External')}</td><td style="text-align:center;">${e.days}</td>${isAdmin() ? `<td>${money(e.totalCost)}</td>` : ''}</tr>`).join('')}</tbody>
+            </table>`;
+        } else if (tab === 'materials') {
+          bodyHtml = `
+            <table class="print-table">
+              <thead><tr>
+                <th>#</th><th>${L('المادة', 'Material')}</th><th>${L('الوحدة', 'Unit')}</th>
+                <th>${L('إجمالي الكمية', 'Total Qty')}</th><th>${L('المواقع', 'Sites')}</th>
+                ${isAdmin() ? `<th>${L('إجمالي التكلفة', 'Total Cost')}</th>` : ''}
+              </tr></thead>
+              <tbody>${data.matAgg.map((m, i) => `<tr><td>${i+1}</td><td>${esc(m.name)}</td><td>${esc(m.unit)}</td><td style="font-weight:700;">${m.qty}</td><td>${esc(m.sitesList)}</td>${isAdmin() ? `<td>${money(m.totalCost)}</td>` : ''}</tr>`).join('')}</tbody>
+            </table>`;
+        } else {
+          bodyHtml = `
+            <table class="print-table">
+              <thead><tr>
+                <th>${L('المشروع', 'Site')}</th><th>${L('حاضر', 'Present')}</th><th>${L('غايب', 'Absent')}</th>
+                <th>${L('معدات', 'Equip')}</th><th>${L('طلبات معلقة', 'Pending Req')}</th>
+                ${isAdmin() ? `<th>${L('عمالة', 'Labor')}</th><th>${L('معدات', 'Equip')}</th><th>${L('مواد', 'Materials')}</th><th>${L('الدخل', 'Revenue')}</th><th>${L('الصافي', 'Net')}</th>` : ''}
+              </tr></thead>
+              <tbody>${data.byProject.map(b => `<tr><td style="font-weight:700;">${esc(b.name)}</td><td style="text-align:center;">${b.present}</td><td style="text-align:center;">${b.absent}</td><td style="text-align:center;">${b.equipCount}</td><td style="text-align:center;">${b.pendingEq}</td>${isAdmin() ? `<td>${money(b.laborCost)}</td><td>${money(b.equipCost)}</td><td>${money(b.matCost)}</td><td>${money(b.revenue)}</td><td style="font-weight:700;">${money(b.net)}</td>` : ''}</tr>`).join('')}</tbody>
+            </table>
+            ${isAdmin() ? `<div style="margin-top:12px; padding:10px; border:1px solid #93c5fd; background:#eff6ff; border-radius:8px; font-size:12px; display:flex; justify-content:space-between;"><span><strong>${L('إجمالي التكاليف المباشرة:', 'Total Direct Cost:')}</strong> ${money(totalDirect)}</span><span><strong>${L('إجمالي الدخل:', 'Total Revenue:')}</strong> ${money(totalRev)}</span><span><strong>${L('الصافي:', 'Net:')}</strong> ${money(totalRev - totalDirect)}</span></div>` : ''}`;
+        }
+
+        const box = document.getElementById('printReportContainer');
+        box.innerHTML = `
+          <div dir="${dir}" style="font-family:'Cairo','Inter',sans-serif; color:#0f172a;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:3px solid #0f296b; padding-bottom:10px; margin-bottom:14px;">
+              <div style="display:flex; align-items:center; gap:10px;">
+                ${logoSrc ? `<span style="display:inline-flex; align-items:center; background:#0f296b; padding:4px 8px; border-radius:6px; -webkit-print-color-adjust:exact; print-color-adjust:exact;"><img src="${logoSrc}" alt="EGIS" style="height:24px; width:auto; display:block;"/></span>` : ''}
+                <div>
+                  <div style="font-size:18px; font-weight:800; color:#0f296b;">Marine project management</div>
+                  <div style="font-size:12px; font-weight:700; color:#1d4ed8;">${tabTitles[tab] || tabTitles.summary}</div>
+                </div>
+              </div>
+              <div style="text-align:${dir === 'rtl' ? 'left' : 'right'}; font-size:11px; color:#334155;">
+                <div><strong>${L('النطاق الزمني:', 'Period:')}</strong> ${esc(periodLabel)}</div>
+                <div><strong>${L('تاريخ الطباعة:', 'Printed:')}</strong> ${new Date().toLocaleString(appLang === 'en' ? 'en-GB' : 'ar-EG')}</div>
+                <div><strong>${L('بواسطة:', 'By:')}</strong> ${esc(session.fullName)}</div>
+              </div>
+            </div>
+            ${bodyHtml}
+          </div>`;
+        document.body.classList.add('printing-report');
+        setTimeout(() => { window.print(); setTimeout(() => document.body.classList.remove('printing-report'), 500); }, 120);
+      }
+
+      function renderDcrScreen(main) {
+        if (!ui.dcrTab) ui.dcrTab = 'labor';
+        if (typeof ui.dcrDate !== 'string') ui.dcrDate = '';
+        const projects = getVisibleProjects();
+        const data = collectDcrData(projects, ui.dcrDate);
+        const labKpi = computeSheetTotals(data.laborRows);
+        const extEq = data.equipRows.filter(e => e.ownership !== 'company');
+        const compEq = data.equipRows.filter(e => e.ownership === 'company');
+        const totalEqCost = data.equipRows.reduce((a, x) => a + x.totalCost, 0);
+        const totalEqDays = data.equipRows.reduce((a, x) => a + x.days, 0);
+        const totalMatCost = data.matRows.reduce((a, x) => a + x.totalCost, 0);
+        const totalRev = data.byProject.reduce((a, x) => a + x.revenue, 0);
+        const totalDirect = labKpi.totalCost + totalEqCost + totalMatCost;
+
+        const tabs = [
+          { id: 'labor', icon: '👷', title: 'DCR — Labor Attendance', sub: L(`${labKpi.present} حاضر`, `${labKpi.present} present`) },
+          { id: 'equipment', icon: '🏗️', title: 'DCR — Equipment', sub: L(`${data.equipRows.length} معدة · ${data.eqReqRows.length} طلب`, `${data.equipRows.length} logs · ${data.eqReqRows.length} req`) },
+          { id: 'materials', icon: '🧱', title: 'DCR — Materials Used', sub: L(`${data.matAgg.length} صنف`, `${data.matAgg.length} items`) },
+          { id: 'summary', icon: '📈', title: 'DCR — All Summary', sub: L(`${projects.length} مواقع`, `${projects.length} sites`) }
+        ];
+
+        let contentHtml = '';
+        if (ui.dcrTab === 'labor') {
+          contentHtml = `
+            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-center">
+              <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-2.5"><div class="text-[11px] text-[var(--muted-foreground)]">${L('الإجمالي', 'Total')}</div><div class="text-lg font-extrabold">${labKpi.total}</div></div>
+              <div class="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-xl p-2.5"><div class="text-[11px] text-blue-700">${L('شركة', 'Company')}</div><div class="text-lg font-extrabold text-blue-700">${labKpi.companyCount}</div></div>
+              <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-2.5"><div class="text-[11px] text-amber-700">SUPPL</div><div class="text-lg font-extrabold text-amber-700">${labKpi.supplierCount}</div></div>
+              <div class="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-xl p-2.5"><div class="text-[11px] text-emerald-700">${L('حاضر', 'Present')}</div><div class="text-lg font-extrabold text-emerald-700">${labKpi.present}</div></div>
+              <div class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-2.5"><div class="text-[11px] text-red-700">${L('غايب', 'Absent')}</div><div class="text-lg font-extrabold text-red-700">${labKpi.absent}</div></div>
+              <div class="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-xl p-2.5"><div class="text-[11px] text-yellow-700">${L('مرضية', 'Sick')}</div><div class="text-lg font-extrabold text-yellow-700">${labKpi.sick}</div></div>
+              <div class="bg-sky-50 dark:bg-sky-900/20 border border-sky-200 dark:border-sky-800 rounded-xl p-2.5"><div class="text-[11px] text-sky-700">${L('سنوية', 'Annual')}</div><div class="text-lg font-extrabold text-sky-700">${labKpi.annual}</div></div>
+              <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-2.5"><div class="text-[11px] text-[var(--muted-foreground)]">${L('ساعات/OT', 'Hrs / OT')}</div><div class="text-sm font-extrabold">${labKpi.totalHours}h / ${labKpi.totalOt}h</div></div>
+            </div>
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden">
+              <div class="px-4 py-2.5 border-b border-[var(--border)] font-bold text-xs sm:text-sm">${L('توزيع العمال حسب المشروع (جسر / نفق)', 'Labor Totals by Site (Bridge / Tunnel)')}</div>
+              <div class="overflow-x-auto"><table class="w-full text-xs">
+                <thead class="bg-[#0f296b] text-white"><tr>
+                  <th class="p-2.5 text-start">${L('المشروع', 'Site')}</th><th class="p-2.5 text-center">${L('الإجمالي', 'Total')}</th>
+                  <th class="p-2.5 text-center">${L('حاضر', 'Present')}</th><th class="p-2.5 text-center">${L('غايب', 'Absent')}</th>
+                  <th class="p-2.5 text-center">${L('مرضية', 'Sick')}</th><th class="p-2.5 text-center">${L('سنوية', 'Annual')}</th>
+                  <th class="p-2.5 text-center">${L('ساعات / OT', 'Hours / OT')}</th>${isAdmin() ? `<th class="p-2.5 text-end">${L('التكلفة', 'Cost')}</th>` : ''}
+                </tr></thead>
+                <tbody class="divide-y divide-[var(--border)]">${data.byProject.map(b => `
+                  <tr class="row-hover"><td class="p-2.5 font-bold">${esc(b.name)} <span class="text-[10px] font-mono text-[var(--muted-foreground)]">(${esc(b.code)})</span></td>
+                  <td class="p-2.5 text-center font-bold">${b.workersTotal}</td><td class="p-2.5 text-center text-emerald-700 font-bold">${b.present}</td>
+                  <td class="p-2.5 text-center text-red-600 font-bold">${b.absent}</td><td class="p-2.5 text-center text-amber-600 font-bold">${b.sick}</td>
+                  <td class="p-2.5 text-center text-blue-600 font-bold">${b.annual}</td><td class="p-2.5 text-center tabular-nums">${b.hours}h / ${b.ot}h</td>
+                  ${isAdmin() ? `<td class="p-2.5 text-end font-bold tabular-nums text-[#2563eb]">${money(b.laborCost)}</td>` : ''}</tr>`).join('')}
+                </tbody>
+              </table></div>
+            </div>
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden">
+              <div class="px-4 py-2.5 border-b border-[var(--border)] font-bold text-xs sm:text-sm">${L('كشف العمال الموحّد لكل المواقع', 'Unified Labor Roster Across All Sites')} (${data.laborRows.length})</div>
+              <div class="overflow-x-auto"><table class="w-full text-xs">
+                <thead class="surface-subtle"><tr>
+                  <th class="p-2 text-center">#</th><th class="p-2 text-start">${L('المشروع', 'Site')}</th><th class="p-2 text-start">${L('التاريخ', 'Date')}</th>
+                  <th class="p-2 text-start">${L('العامل', 'Worker')}</th><th class="p-2 text-start">Company ID</th><th class="p-2 text-start">SUPPL</th>
+                  <th class="p-2 text-start">${L('الوظيفة', 'Role')}</th><th class="p-2 text-center">${L('ساعات/OT', 'Hrs/OT')}</th>
+                  <th class="p-2 text-center">${L('الحالة', 'Status')}</th>
+                </tr></thead>
+                <tbody class="divide-y divide-[var(--border)]">${data.laborRows.map((r, i) => {
+                  const st = getStatusMeta(r.status);
+                  return `<tr class="row-hover"><td class="p-2 text-center">${i+1}</td><td class="p-2 font-bold whitespace-nowrap">${esc(r.projectName)}</td>
+                  <td class="p-2 font-mono whitespace-nowrap">${esc(r.date)}</td><td class="p-2 font-bold whitespace-nowrap">${esc(r.workerName)}</td>
+                  <td class="p-2 font-mono text-[#2563eb] whitespace-nowrap">${esc(r.companyId || '-')}</td>
+                  <td class="p-2 font-mono whitespace-nowrap">${r.supplierCode ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold text-[10px]">${esc(r.supplierCode)}</span>` : '—'}</td>
+                  <td class="p-2 whitespace-nowrap">${esc(r.role || '-')}</td><td class="p-2 text-center tabular-nums">${r.hours} / ${r.ot}</td>
+                  <td class="p-2 text-center whitespace-nowrap"><span class="px-2 py-0.5 rounded-full font-bold text-[11px] ${st.cls}">${st.label}</span></td></tr>`;
+                }).join('') || `<tr><td colspan="9" class="p-6 text-center text-[var(--muted-foreground)]">${L('لا توجد سجلات عمالة مطابقة للفلتر.', 'No labor records match this filter.')}</td></tr>`}</tbody>
+              </table></div>
+            </div>`;
+        } else if (ui.dcrTab === 'equipment') {
+          contentHtml = `
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center">
+              <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3"><div class="text-[11px] text-[var(--muted-foreground)]">${L('إجمالي السجلات', 'Total Logs')}</div><div class="text-xl font-extrabold">${data.equipRows.length}</div></div>
+              <div class="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-xl p-3"><div class="text-[11px] text-blue-700">${L('ملك الشركة', 'Company Owned')}</div><div class="text-xl font-extrabold text-blue-700">${compEq.length}</div></div>
+              <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-3"><div class="text-[11px] text-amber-700">${L('إيجار خارجي', 'External Rental')}</div><div class="text-xl font-extrabold text-amber-700">${extEq.length}</div></div>
+              <div class="bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800 rounded-xl p-3"><div class="text-[11px] text-orange-700">${L('طلبات معلقة', 'Pending Requests')}</div><div class="text-xl font-extrabold text-orange-700">${data.eqReqRows.length}</div></div>
+              <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3"><div class="text-[11px] text-[var(--muted-foreground)]">${isAdmin() ? L('إجمالي التكلفة', 'Total Cost') : L('إجمالي الأيام', 'Total Days')}</div><div class="text-base font-extrabold text-[#2563eb] tabular-nums">${isAdmin() ? money(totalEqCost) : `${totalEqDays} d`}</div></div>
+            </div>
+            ${data.eqReqRows.length ? `
+              <div class="bg-[var(--card)] border border-amber-300 dark:border-amber-800 rounded-2xl overflow-hidden">
+                <div class="px-4 py-2.5 bg-amber-50 dark:bg-amber-950/30 border-b border-amber-200 font-bold text-xs sm:text-sm text-amber-900 dark:text-amber-200">⏳ ${L('طلبات المعدات المعلقة من كل المواقع', 'Pending Equipment Requests Across All Sites')} (${data.eqReqRows.length})</div>
+                <div class="divide-y divide-[var(--border)]">${data.eqReqRows.map(r => `
+                  <div class="p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div><strong>${esc(r.equipName)}</strong> — <span class="text-[#2563eb] font-bold">${esc(r.projectName)}</span> (${esc(r.location)}) · ${r.durationDays} ${L('يوم', 'days')} · <span class="text-[var(--muted-foreground)]">${esc(r.requestedBy)}</span></div>
+                    ${isAdmin() ? `<div class="flex gap-1.5">
+                      <button type="button" data-dcr-eq-act="company" data-pid="${esc(r.projectId)}" data-rid="${esc(r.reqId)}" class="px-2.5 py-1 rounded-lg bg-blue-100 text-blue-800 font-bold cursor-pointer">${L('توفير داخلي', 'Company')}</button>
+                      <button type="button" data-dcr-eq-act="external" data-pid="${esc(r.projectId)}" data-rid="${esc(r.reqId)}" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 font-bold cursor-pointer">${L('إيجار خارجي', 'External')}</button>
+                      <button type="button" data-dcr-eq-act="reject" data-pid="${esc(r.projectId)}" data-rid="${esc(r.reqId)}" class="px-2.5 py-1 rounded-lg bg-red-100 text-red-700 font-bold cursor-pointer">${L('رفض', 'Reject')}</button>
+                    </div>` : ''}
+                  </div>`).join('')}</div>
+              </div>` : ''}
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden">
+              <div class="px-4 py-2.5 border-b border-[var(--border)] font-bold text-xs sm:text-sm">${L('كل المعدات المسجلة في جميع المواقع', 'All Equipment Logs Across Sites')} (${data.equipRows.length})</div>
+              <div class="overflow-x-auto"><table class="w-full text-xs">
+                <thead class="bg-[#0f296b] text-white"><tr>
+                  <th class="p-2.5 text-center">#</th><th class="p-2.5 text-start">${L('المشروع', 'Site')}</th><th class="p-2.5 text-start">${L('التاريخ', 'Date')}</th>
+                  <th class="p-2.5 text-start">${L('المعدة', 'Equipment')}</th><th class="p-2.5 text-center">${L('الملكية', 'Ownership')}</th>
+                  <th class="p-2.5 text-center">${L('الأيام', 'Days')}</th><th class="p-2.5 text-start">${L('المهندس', 'Engineer')}</th>
+                  ${isAdmin() ? `<th class="p-2.5 text-end">${L('التكلفة', 'Total Cost')}</th>` : ''}
+                </tr></thead>
+                <tbody class="divide-y divide-[var(--border)]">${data.equipRows.map((e, i) => `
+                  <tr class="row-hover"><td class="p-2.5 text-center">${i+1}</td><td class="p-2.5 font-bold whitespace-nowrap">${esc(e.projectName)}</td>
+                  <td class="p-2.5 font-mono whitespace-nowrap">${esc(e.date)}</td><td class="p-2.5 font-bold">${esc(e.equipName)}</td>
+                  <td class="p-2.5 text-center whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${e.ownership === 'company' ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-800'}">${e.ownership === 'company' ? L('ملك الشركة', 'Company') : L('إيجار خارجي', 'External')}</span></td>
+                  <td class="p-2.5 text-center tabular-nums">${e.days}</td><td class="p-2.5 whitespace-nowrap">${esc(e.engineerName)}</td>
+                  ${isAdmin() ? `<td class="p-2.5 text-end font-bold tabular-nums text-[#2563eb]">${money(e.totalCost)}</td>` : ''}</tr>`).join('') || `<tr><td colspan="8" class="p-6 text-center text-[var(--muted-foreground)]">${L('لا توجد معدات مسجلة.', 'No equipment logs found.')}</td></tr>`}</tbody>
+              </table></div>
+            </div>`;
+        } else if (ui.dcrTab === 'materials') {
+          contentHtml = `
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-center">
+              <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3"><div class="text-[11px] text-[var(--muted-foreground)]">${L('إجمالي حركات الصرف', 'Total Usage Logs')}</div><div class="text-xl font-extrabold">${data.matRows.length}</div></div>
+              <div class="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-xl p-3"><div class="text-[11px] text-blue-700">${L('أصناف المواد', 'Unique Materials')}</div><div class="text-xl font-extrabold text-blue-700">${data.matAgg.length}</div></div>
+              ${isAdmin() ? `<div class="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3 col-span-2 sm:col-span-1"><div class="text-[11px] text-emerald-700">${L('إجمالي تكلفة المواد', 'Total Materials Cost')}</div><div class="text-lg font-extrabold text-emerald-700 tabular-nums">${money(totalMatCost)}</div></div>` : ''}
+            </div>
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden">
+              <div class="px-4 py-2.5 border-b border-[var(--border)] font-bold text-xs sm:text-sm">${L('إجمالي الكميات المستهلكة لكل مادة (مجمّع لكل الجسور والأنفاق)', 'Aggregated Material Totals Across All Sites')}</div>
+              <div class="overflow-x-auto"><table class="w-full text-xs">
+                <thead class="bg-[#0f296b] text-white"><tr>
+                  <th class="p-2.5 text-center">#</th><th class="p-2.5 text-start">${L('اسم المادة', 'Material Name')}</th>
+                  <th class="p-2.5 text-center">${L('إجمالي الكمية', 'Total Qty')}</th><th class="p-2.5 text-center">${L('الوحدة', 'Unit')}</th>
+                  <th class="p-2.5 text-start">${L('المواقع', 'Sites')}</th>${isAdmin() ? `<th class="p-2.5 text-end">${L('إجمالي التكلفة', 'Total Cost')}</th>` : ''}
+                </tr></thead>
+                <tbody class="divide-y divide-[var(--border)]">${data.matAgg.map((m, i) => `
+                  <tr class="row-hover"><td class="p-2.5 text-center">${i+1}</td><td class="p-2.5 font-bold">${esc(m.name)}</td>
+                  <td class="p-2.5 text-center font-extrabold text-[#2563eb] tabular-nums">${m.qty}</td><td class="p-2.5 text-center">${esc(m.unit)}</td>
+                  <td class="p-2.5 text-[var(--muted-foreground)]">${esc(m.sitesList)}</td>${isAdmin() ? `<td class="p-2.5 text-end font-bold tabular-nums">${money(m.totalCost)}</td>` : ''}</tr>`).join('') || `<tr><td colspan="6" class="p-6 text-center text-[var(--muted-foreground)]">${L('لا توجد مواد مستخدمة مسجلة.', 'No material usage records found.')}</td></tr>`}</tbody>
+              </table></div>
+            </div>
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden">
+              <div class="px-4 py-2.5 border-b border-[var(--border)] font-bold text-xs sm:text-sm">${L('التفاصيل اليومية للمواد حسب الموقع', 'Detailed Materials Log by Site')} (${data.matRows.length})</div>
+              <div class="overflow-x-auto"><table class="w-full text-xs">
+                <thead class="surface-subtle"><tr>
+                  <th class="p-2 text-start">${L('المشروع', 'Site')}</th><th class="p-2 text-start">${L('التاريخ', 'Date')}</th>
+                  <th class="p-2 text-start">${L('المادة', 'Material')}</th><th class="p-2 text-center">${L('الكمية', 'Qty')}</th>
+                  <th class="p-2 text-start">${L('المهندس', 'Engineer')}</th>${isAdmin() ? `<th class="p-2 text-end">${L('التكلفة', 'Cost')}</th>` : ''}
+                </tr></thead>
+                <tbody class="divide-y divide-[var(--border)]">${data.matRows.map(m => `
+                  <tr class="row-hover"><td class="p-2 font-bold whitespace-nowrap">${esc(m.projectName)}</td><td class="p-2 font-mono whitespace-nowrap">${esc(m.date)}</td>
+                  <td class="p-2">${esc(m.name)}</td><td class="p-2 text-center font-bold tabular-nums">${m.qty} ${esc(m.unit)}</td>
+                  <td class="p-2 whitespace-nowrap">${esc(m.engineerName)}</td>${isAdmin() ? `<td class="p-2 text-end tabular-nums">${money(m.totalCost)}</td>` : ''}</tr>`).join('')}</tbody>
+              </table></div>
+            </div>`;
+        } else {
+          contentHtml = `
+            <div class="grid grid-cols-2 lg:grid-cols-6 gap-2.5 text-center">
+              <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3"><div class="text-[11px] text-[var(--muted-foreground)]">${L('عمال حاضرون', 'Present Workers')}</div><div class="text-xl font-extrabold text-emerald-700">${labKpi.present}</div></div>
+              <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3"><div class="text-[11px] text-[var(--muted-foreground)]">${L('سجلات المعدات', 'Equipment Logs')}</div><div class="text-xl font-extrabold text-blue-700">${data.equipRows.length}</div></div>
+              <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3"><div class="text-[11px] text-[var(--muted-foreground)]">${L('طلبات معدات معلقة', 'Pending Eq. Req.')}</div><div class="text-xl font-extrabold text-amber-600">${data.eqReqRows.length}</div></div>
+              ${isAdmin() ? `
+                <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3"><div class="text-[11px] text-[var(--muted-foreground)]">${L('إجمالي التكلفة', 'Direct Cost')}</div><div class="text-sm font-extrabold text-red-600 tabular-nums">${money(totalDirect)}</div></div>
+                <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3"><div class="text-[11px] text-[var(--muted-foreground)]">${L('قيمة المنجز (BOQ)', 'BOQ Revenue')}</div><div class="text-sm font-extrabold text-emerald-700 tabular-nums">${money(totalRev)}</div></div>
+                <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3"><div class="text-[11px] text-[var(--muted-foreground)]">${L('الصافي', 'Net Balance')}</div><div class="text-sm font-extrabold ${(totalRev - totalDirect) >= 0 ? 'text-emerald-700' : 'text-red-600'} tabular-nums">${money(totalRev - totalDirect)}</div></div>
+              ` : ''}
+            </div>
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden">
+              <div class="px-4 py-2.5 border-b border-[var(--border)] font-bold text-xs sm:text-sm">${L('المقارنة الشاملة بين جميع الجسور والأنفاق', 'Master Comparison Across All Bridges & Tunnels')}</div>
+              <div class="overflow-x-auto"><table class="w-full text-xs">
+                <thead class="bg-[#0f296b] text-white"><tr>
+                  <th class="p-2.5 text-start">${L('المشروع', 'Site')}</th><th class="p-2.5 text-center">${L('حاضر', 'Present')}</th>
+                  <th class="p-2.5 text-center">${L('غايب', 'Absent')}</th><th class="p-2.5 text-center">${L('معدات', 'Equip')}</th>
+                  <th class="p-2.5 text-center">${L('طلبات معلقة', 'Pending')}</th><th class="p-2.5 text-center">${L('حركات مواد', 'Mat. Logs')}</th>
+                  ${isAdmin() ? `<th class="p-2.5 text-end">${L('العمالة', 'Labor')}</th><th class="p-2.5 text-end">${L('المعدات', 'Equip')}</th><th class="p-2.5 text-end">${L('المواد', 'Materials')}</th><th class="p-2.5 text-end">${L('الدخل', 'Revenue')}</th><th class="p-2.5 text-end">${L('الصافي', 'Net')}</th>` : ''}
+                </tr></thead>
+                <tbody class="divide-y divide-[var(--border)]">${data.byProject.map(b => `
+                  <tr class="row-hover"><td class="p-2.5 font-bold whitespace-nowrap">${esc(b.name)}</td>
+                  <td class="p-2.5 text-center text-emerald-700 font-bold">${b.present}</td><td class="p-2.5 text-center text-red-600 font-bold">${b.absent}</td>
+                  <td class="p-2.5 text-center font-bold">${b.equipCount}</td><td class="p-2.5 text-center font-bold text-amber-600">${b.pendingEq}</td>
+                  <td class="p-2.5 text-center">${b.matCount}</td>
+                  ${isAdmin() ? `<td class="p-2.5 text-end tabular-nums">${money(b.laborCost)}</td><td class="p-2.5 text-end tabular-nums">${money(b.equipCost)}</td><td class="p-2.5 text-end tabular-nums">${money(b.matCost)}</td><td class="p-2.5 text-end tabular-nums text-emerald-700 font-bold">${money(b.revenue)}</td><td class="p-2.5 text-end tabular-nums font-bold ${b.net >= 0 ? 'text-emerald-700' : 'text-red-600'}">${money(b.net)}</td>` : ''}</tr>`).join('')}
+                </tbody>
+              </table></div>
+            </div>`;
+        }
+
+        main.innerHTML = `
+          ${backBar(L('العودة لقائمة المشاريع', 'Back to Projects'))}
+          <div class="space-y-4">
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base sm:text-lg font-extrabold text-[#0f296b] dark:text-blue-300" dir="ltr">Daily comprehensive report (DCR)</h2>
+                <p class="text-xs text-[var(--muted-foreground)]">${L(`تجميع فوري لكل الجسور والأنفاق والمواقع (${projects.length} مشاريع)`, `Live aggregation across all bridges, tunnels & sites (${projects.length} projects)`)}</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <input id="dcrDateInput" type="date" value="${esc(ui.dcrDate)}" class="px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] font-mono" />
+                <button id="btnDcrAllDates" type="button" class="px-3 py-2 rounded-xl border border-[var(--border)] font-bold cursor-pointer ${!ui.dcrDate ? 'badge-marine' : ''}">${L('كل التواريخ', 'All Dates')}</button>
+                <button id="btnDcrToday" type="button" class="px-3 py-2 rounded-xl border border-[var(--border)] font-bold cursor-pointer ${ui.dcrDate === today() ? 'badge-marine' : ''}">${L('اليوم', 'Today')}</button>
+                <button id="btnPrintDcr" type="button" class="marine-btn px-4 py-2 rounded-xl font-bold cursor-pointer">🖨️ ${L('طباعة DCR', 'Print DCR')}</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+              ${tabs.map(t => `
+                <button type="button" data-dcr-switch="${t.id}" class="text-start rounded-2xl p-3.5 border cursor-pointer transition ${ui.dcrTab === t.id ? 'marine-gradient text-white border-transparent shadow-md' : 'bg-[var(--card)] border-[var(--border)] hover:border-[#2563eb]'}">
+                  <div class="text-xl">${t.icon}</div>
+                  <div class="text-xs sm:text-sm font-extrabold mt-1" dir="ltr">${t.title}</div>
+                  <div class="text-[11px] mt-0.5 ${ui.dcrTab === t.id ? 'text-blue-100' : 'text-[var(--muted-foreground)]'}">${t.sub}</div>
+                </button>`).join('')}
+            </div>
+
+            <div class="space-y-4">${contentHtml}</div>
+          </div>
+        `;
+
+        document.getElementById('btnBackHub').onclick = () => { ui.screen = 'projects'; renderAll(); };
+        main.querySelectorAll('[data-dcr-switch]').forEach(b => b.onclick = () => { ui.dcrTab = b.dataset.dcrSwitch; renderAll(); });
+        document.getElementById('dcrDateInput').onchange = (e) => { ui.dcrDate = e.target.value || ''; renderAll(); };
+        document.getElementById('btnDcrAllDates').onclick = () => { ui.dcrDate = ''; renderAll(); };
+        document.getElementById('btnDcrToday').onclick = () => { ui.dcrDate = today(); renderAll(); };
+        document.getElementById('btnPrintDcr').onclick = () => printDcrReport(ui.dcrTab, data, ui.dcrDate);
+        main.querySelectorAll('[data-dcr-eq-act]').forEach(btn => {
+          btn.onclick = () => {
+            const p = db.projects.find(x => x.id === btn.dataset.pid);
+            const r = p?.equipmentRequests?.find(x => x.id === btn.dataset.rid);
+            if (!r) return;
+            const act = btn.dataset.dcrEqAct;
+            if (act === 'reject') { r.status = 'rejected'; }
+            else { r.status = 'approved'; r.assignedOwnership = act; }
+            saveDB(); renderAll(); toast(L('تم تحديث حالة طلب المعدة', 'Equipment request updated'));
+          };
+        });
       }
 
       // ============================================================
