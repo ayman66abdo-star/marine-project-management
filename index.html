@@ -97,9 +97,17 @@
     .avatar-ring { border: 2px solid rgba(147, 197, 253, 0.65); box-shadow: 0 2px 10px rgba(15, 41, 107, 0.3); }
     input[type="checkbox"].eng-check { width: 18px; height: 18px; accent-color: #2563eb; cursor: pointer; flex-shrink: 0; }
 
+    #printReportContainer { display: none; }
     @media print {
-      header, .no-print, #modalOverlay, #toast, #notifDropdown { display: none !important; }
-      body, html { background: #ffffff !important; color: #111111 !important; }
+      header, .no-print, #modalOverlay, #toast, #notifDropdown, #loginScreen { display: none !important; }
+      body, html { background: #ffffff !important; color: #111111 !important; margin: 0 !important; padding: 0 !important; }
+      body.printing-report #appShell { display: none !important; }
+      body.printing-report #printReportContainer { display: block !important; width: 100% !important; padding: 12mm !important; }
+      .print-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+      .print-table th, .print-table td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: start; vertical-align: middle; }
+      .print-table th { background: #0f296b !important; color: #ffffff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .print-badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-weight: 700; font-size: 10px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .print-page-break { page-break-inside: avoid; }
     }
   </style>
 </head>
@@ -291,6 +299,7 @@
   <input id="pdfAttachInput" type="file" accept="application/pdf,.pdf" class="hidden" />
   <input id="mixCsvInput" type="file" accept=".csv,.tsv,.json,.txt" class="hidden" />
   <input id="jsonBackupInput" type="file" accept=".json,application/json" class="hidden" />
+  <div id="printReportContainer"></div>
 
   <script>
     (function () {
@@ -1326,54 +1335,515 @@
       }
 
       // ============================================================
-      // ICON 4: DAILY REPORT — LABOR (SAVED NAMES + TIMESTAMPED PHOTO)
+      // ICON 4: DAILY REPORT — LABOR ATTENDANCE SHEET & PRINT REPORTS
       // ============================================================
-      function renderLaborScreen(main, p) {
-        const totalCost = p.laborLogs.reduce((a, x) => a + Number(x.totalCost || 0), 0);
-        main.innerHTML = `
-          ${backBar(L(`العودة لأيقونات ${p.name}`, `Back to ${p.name}`))}
-          <div class="space-y-4">
-            <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-2">
+      function ensureLaborData(p) {
+        if (!Array.isArray(p.workers)) p.workers = [];
+        if (!Array.isArray(p.laborLogs)) p.laborLogs = [];
+        if (!Array.isArray(p.attendanceSheets)) p.attendanceSheets = [];
+        if (!ui.laborTab) ui.laborTab = 'sheet';
+        if (!ui.laborDate) ui.laborDate = today();
+        if (!ui.laborDraftMap) ui.laborDraftMap = {};
+      }
+
+      function getStatusMeta(status) {
+        switch (status) {
+          case 'absent':
+            return { key: 'absent', label: L('غايب', 'Absent'), bg: '#fee2e2', fg: '#991b1b', cls: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200' };
+          case 'sick':
+            return { key: 'sick', label: L('إجازة مرضية', 'Sick Leave'), bg: '#fef3c7', fg: '#92400e', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' };
+          case 'annual':
+            return { key: 'annual', label: L('إجازة سنوية', 'Annual Leave'), bg: '#dbeafe', fg: '#1e40af', cls: 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200' };
+          default:
+            return { key: 'present', label: L('حاضر', 'Present'), bg: '#dcfce7', fg: '#166534', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200' };
+        }
+      }
+
+      function getLaborDraft(p, date) {
+        ensureLaborData(p);
+        const key = `${p.id}_${date}`;
+        if (!ui.laborDraftMap[key]) ui.laborDraftMap[key] = {};
+        const draft = ui.laborDraftMap[key];
+        p.workers.forEach(w => {
+          if (!draft[w.id]) {
+            draft[w.id] = { hours: 8, ot: 0, status: 'present', photoDataUrl: '', photoTimestamp: '', notes: '' };
+          }
+        });
+        return draft;
+      }
+
+      function computeSheetTotals(rows) {
+        let present = 0, absent = 0, sick = 0, annual = 0, totalHours = 0, totalOt = 0, totalCost = 0;
+        rows.forEach(r => {
+          if (r.status === 'present') present++;
+          else if (r.status === 'absent') absent++;
+          else if (r.status === 'sick') sick++;
+          else if (r.status === 'annual') annual++;
+          totalHours += Number(r.hours || 0);
+          totalOt += Number(r.ot || 0);
+          totalCost += Number(r.cost || 0);
+        });
+        return { total: rows.length, present, absent, sick, annual, totalHours, totalOt, totalCost };
+      }
+
+      function buildPrintableSheetHtml(p, report) {
+        const s = computeSheetTotals(report.rows || []);
+        const dir = appLang === 'en' ? 'ltr' : 'rtl';
+        return `
+          <div dir="${dir}" style="font-family: 'Cairo','Inter',sans-serif; color:#0f172a;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:3px solid #0f296b; padding-bottom:12px; margin-bottom:14px;">
               <div>
-                <h2 class="text-base sm:text-lg font-bold">${L('Daily Report — حضور العمال الموثق بالصور', 'Daily Report — Labor Attendance')}</h2>
-                <p class="text-xs text-[var(--muted-foreground)]">${L('أسماء العمال محفوظة مع Company ID + صورة بختم التاريخ والوقت', 'Saved workers with Company ID & timestamped verification photo')}</p>
+                <div style="font-size:20px; font-weight:800; color:#0f296b;">Marine project management</div>
+                <div style="font-size:13px; font-weight:700; color:#1d4ed8; margin-top:2px;">${L('تقرير حضور وانصراف العمال اليومي', 'Daily Labor Attendance Report')}</div>
+                <div style="font-size:11px; color:#475569; margin-top:4px;">${L('المشروع:', 'Project:')} <strong>${esc(p.name)}</strong> (${esc(p.code || '')})</div>
               </div>
-              <div class="flex flex-wrap gap-2">
-                <button id="btnAddSavedWorker" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold border border-[var(--border)] cursor-pointer">${L('+ حفظ عامل جديد', '+ Save New Worker')}</button>
-                <button id="btnLogWorkerAttendance" type="button" class="marine-btn px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer">${L('+ تسجيل حضور عامل بصورة', '+ Log Attendance w/ Photo')}</button>
+              <div style="text-align:${dir === 'rtl' ? 'left' : 'right'}; font-size:11px; color:#334155; line-height:1.6;">
+                <div><strong>${L('رقم التقرير:', 'Report ID:')}</strong> <span style="font-family:monospace;">${esc(report.id)}</span></div>
+                <div><strong>${L('التاريخ:', 'Date:')}</strong> ${esc(report.date)}</div>
+                <div><strong>${L('مهندس الموقع:', 'Site Engineer:')}</strong> ${esc(report.engineerName)}</div>
+                <div><strong>${L('وقت الإرسال:', 'Submitted At:')}</strong> ${esc(report.submittedAt)}</div>
               </div>
             </div>
-            ${isAdmin() ? `<div class="rounded-xl p-3 badge-marine text-xs sm:text-sm font-bold">${L('إجمالي تكلفة العمالة المسجلة:', 'Total Recorded Labor Cost:')} ${money(totalCost)}</div>` : ''}
-            ${p.workers.length ? `
-              <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 space-y-2">
-                <div class="text-xs font-bold text-[var(--muted-foreground)]">${L('العمال المحفوظون في', 'Saved Workers in')} ${esc(p.name)} (${p.workers.length})</div>
-                <div class="flex flex-wrap gap-2">
-                  ${p.workers.map(w => `<span class="badge-neutral text-xs px-2.5 py-1 rounded-full">${esc(w.name)}${w.companyId ? ` <span class="font-mono font-bold text-[#2563eb]">· ${esc(w.companyId)}</span>` : ''}</span>`).join('')}
-                </div>
+
+            <div style="display:grid; grid-template-columns:repeat(${isAdmin() ? 7 : 6}, 1fr); gap:8px; margin-bottom:14px;" class="print-page-break">
+              <div style="border:1px solid #cbd5e1; border-radius:8px; padding:8px; text-align:center;">
+                <div style="font-size:10px; color:#64748b;">${L('الإجمالي', 'Total')}</div>
+                <div style="font-size:16px; font-weight:800;">${s.total}</div>
               </div>
-            ` : ''}
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              ${p.laborLogs.map(l => `
-                <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 flex gap-3 items-start">
-                  ${l.photoDataUrl ? `<img src="${l.photoDataUrl}" data-zoom="${l.photoDataUrl}" class="w-20 h-20 object-cover rounded-xl border border-[var(--border)] shrink-0 cursor-pointer" />` : `<div class="w-20 h-20 rounded-xl surface-subtle flex items-center justify-center text-[11px] text-[var(--muted-foreground)] shrink-0 text-center p-1">${L('بدون صورة', 'No Photo')}</div>`}
-                  <div class="min-w-0 flex-1 space-y-1 text-xs">
-                    <div class="flex flex-wrap items-center justify-between gap-1">
-                      <span class="font-bold text-sm truncate">${esc(l.workerName)}</span>
-                      ${l.companyId ? `<span class="badge-marine font-mono text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap">${esc(l.companyId)}</span>` : ''}
-                    </div>
-                    <div class="text-[var(--muted-foreground)]">${esc(l.role)} · ${l.days} ${L('يوم', 'day(s)')}</div>
-                    <div class="tabular-nums text-[var(--muted-foreground)]">${esc(l.date)} · ${esc(l.engineerName)}</div>
-                    ${l.photoTimestamp ? `<div class="text-[11px] text-[var(--success)] font-mono">${esc(l.photoTimestamp)}</div>` : ''}
-                    ${isAdmin() ? `<div class="font-bold text-[#2563eb] tabular-nums">${money(l.totalCost)}</div>` : ''}
-                  </div>
-                </div>
-              `).join('') || `<div class="col-span-full bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 text-center text-xs text-[var(--muted-foreground)]">${L('لا توجد تسجيلات حضور بعد.', 'No attendance logs yet.')}</div>`}
+              <div style="border:1px solid #86efac; background:#f0fdf4; border-radius:8px; padding:8px; text-align:center;">
+                <div style="font-size:10px; color:#166534;">${L('حاضر', 'Present')}</div>
+                <div style="font-size:16px; font-weight:800; color:#166534;">${s.present}</div>
+              </div>
+              <div style="border:1px solid #fca5a5; background:#fef2f2; border-radius:8px; padding:8px; text-align:center;">
+                <div style="font-size:10px; color:#991b1b;">${L('غايب', 'Absent')}</div>
+                <div style="font-size:16px; font-weight:800; color:#991b1b;">${s.absent}</div>
+              </div>
+              <div style="border:1px solid #fcd34d; background:#fffbeb; border-radius:8px; padding:8px; text-align:center;">
+                <div style="font-size:10px; color:#92400e;">${L('إجازة مرضية', 'Sick')}</div>
+                <div style="font-size:16px; font-weight:800; color:#92400e;">${s.sick}</div>
+              </div>
+              <div style="border:1px solid #93c5fd; background:#eff6ff; border-radius:8px; padding:8px; text-align:center;">
+                <div style="font-size:10px; color:#1e40af;">${L('إجازة سنوية', 'Annual')}</div>
+                <div style="font-size:16px; font-weight:800; color:#1e40af;">${s.annual}</div>
+              </div>
+              <div style="border:1px solid #cbd5e1; border-radius:8px; padding:8px; text-align:center;">
+                <div style="font-size:10px; color:#64748b;">${L('الساعات / OT', 'Hours / OT')}</div>
+                <div style="font-size:14px; font-weight:800;">${s.totalHours}h / ${s.totalOt}h</div>
+              </div>
+              ${isAdmin() ? `
+              <div style="border:1px solid #93c5fd; background:#eff6ff; border-radius:8px; padding:8px; text-align:center;">
+                <div style="font-size:10px; color:#1e3a8a;">${L('التكلفة التقديرية', 'Est. Cost')}</div>
+                <div style="font-size:13px; font-weight:800; color:#1e3a8a;">${money(s.totalCost)}</div>
+              </div>` : ''}
+            </div>
+
+            <table class="print-table">
+              <thead>
+                <tr>
+                  <th style="width:32px; text-align:center;">#</th>
+                  <th>${L('اسم العامل', 'Worker Name')}</th>
+                  <th>${L('كود الشركة', 'Company ID')}</th>
+                  <th>${L('المسمى الوظيفي', 'Job Title')}</th>
+                  <th style="text-align:center;">${L('الساعات', 'Hours')}</th>
+                  <th style="text-align:center;">${L('أوفر تايم', 'OT')}</th>
+                  <th style="text-align:center;">${L('الحالة', 'Status')}</th>
+                  <th style="text-align:center;">${L('الصورة الموثقة', 'Photo')}</th>
+                  <th>${L('ملاحظات', 'Notes')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${(report.rows || []).map((r, i) => {
+                  const st = getStatusMeta(r.status);
+                  return `
+                    <tr>
+                      <td style="text-align:center; font-weight:700;">${i + 1}</td>
+                      <td style="font-weight:700;">${esc(r.workerName)}</td>
+                      <td style="font-family:monospace;">${esc(r.companyId || '-')}</td>
+                      <td>${esc(r.role || '-')}</td>
+                      <td style="text-align:center;">${Number(r.hours || 0)}</td>
+                      <td style="text-align:center;">${Number(r.ot || 0)}</td>
+                      <td style="text-align:center;"><span class="print-badge" style="background:${st.bg}; color:${st.fg};">${st.label}</span></td>
+                      <td style="text-align:center;">
+                        ${r.photoDataUrl ? `<img src="${r.photoDataUrl}" style="width:52px; height:40px; object-fit:cover; border-radius:4px; border:1px solid #cbd5e1;" />` : `<span style="color:#94a3b8; font-size:10px;">—</span>`}
+                      </td>
+                      <td>${esc(r.notes || '')}</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:24px; margin-top:28px; font-size:11px; text-align:center;" class="print-page-break">
+              <div>
+                <div style="border-bottom:1px solid #64748b; height:28px; margin-bottom:6px;"></div>
+                <strong>${L('مهندس الموقع', 'Site Engineer')}</strong><br/>${esc(report.engineerName)}
+              </div>
+              <div>
+                <div style="border-bottom:1px solid #64748b; height:28px; margin-bottom:6px;"></div>
+                <strong>${L('الإدارة / Project Engineer', 'Management / Project Engineer')}</strong><br/>${esc(db.admin.fullName)}
+              </div>
+              <div>
+                <div style="border-bottom:1px solid #64748b; height:28px; margin-bottom:6px;"></div>
+                <strong>${L('تاريخ الاعتماد', 'Approval Date')}</strong><br/>${esc(report.date)}
+              </div>
             </div>
           </div>
         `;
+      }
+
+      function printAttendanceReport(p, report) {
+        const box = document.getElementById('printReportContainer');
+        box.innerHTML = buildPrintableSheetHtml(p, report);
+        document.body.classList.add('printing-report');
+        setTimeout(() => {
+          window.print();
+          setTimeout(() => {
+            document.body.classList.remove('printing-report');
+          }, 500);
+        }, 120);
+      }
+
+      function openAttendanceReportModal(p, report) {
+        const s = computeSheetTotals(report.rows || []);
+        openModal(L(`تقرير حضور العمال — ${report.date}`, `Attendance Report — ${report.date}`), `
+          <div class="space-y-4 text-xs sm:text-sm">
+            <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl surface-subtle border border-[var(--border)]">
+              <div class="space-y-0.5">
+                <div class="font-bold text-[#1d4ed8]">${esc(p.name)} — <span class="font-mono">${esc(report.id)}</span></div>
+                <div class="text-xs text-[var(--muted-foreground)]">${L('تم الإرسال بواسطة:', 'Submitted by:')} <strong>${esc(report.engineerName)}</strong> · ${esc(report.submittedAt)}</div>
+              </div>
+              <button id="btnPrintFromModal" type="button" class="marine-btn px-4 py-2 rounded-xl text-xs font-bold cursor-pointer">🖨️ ${L('طباعة التقرير', 'Print Report')}</button>
+            </div>
+            <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center">
+              <div class="p-2 rounded-xl border border-[var(--border)]"><div class="text-[11px] text-[var(--muted-foreground)]">${L('الإجمالي', 'Total')}</div><div class="font-extrabold text-base">${s.total}</div></div>
+              <div class="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800"><div class="text-[11px] text-emerald-700">${L('حاضر', 'Present')}</div><div class="font-extrabold text-base text-emerald-700">${s.present}</div></div>
+              <div class="p-2 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800"><div class="text-[11px] text-red-700">${L('غايب', 'Absent')}</div><div class="font-extrabold text-base text-red-700">${s.absent}</div></div>
+              <div class="p-2 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800"><div class="text-[11px] text-amber-700">${L('مرضية', 'Sick')}</div><div class="font-extrabold text-base text-amber-700">${s.sick}</div></div>
+              <div class="p-2 rounded-xl bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800"><div class="text-[11px] text-blue-700">${L('سنوية', 'Annual')}</div><div class="font-extrabold text-base text-blue-700">${s.annual}</div></div>
+              <div class="p-2 rounded-xl border border-[var(--border)]"><div class="text-[11px] text-[var(--muted-foreground)]">${L('ساعات/OT', 'Hrs/OT')}</div><div class="font-extrabold text-sm">${s.totalHours} / ${s.totalOt}</div></div>
+            </div>
+            <div class="overflow-x-auto border border-[var(--border)] rounded-xl">
+              <table class="w-full text-xs">
+                <thead class="bg-[#0f296b] text-white">
+                  <tr>
+                    <th class="p-2 text-center">#</th>
+                    <th class="p-2 text-start">${L('اسم العامل', 'Worker Name')}</th>
+                    <th class="p-2 text-start">${L('كود الشركة', 'Company ID')}</th>
+                    <th class="p-2 text-start">${L('المسمى الوظيفي', 'Job Title')}</th>
+                    <th class="p-2 text-center">${L('الساعات', 'Hours')}</th>
+                    <th class="p-2 text-center">${L('أوفر تايم', 'OT')}</th>
+                    <th class="p-2 text-center">${L('الحالة', 'Status')}</th>
+                    <th class="p-2 text-center">${L('الصورة', 'Photo')}</th>
+                    <th class="p-2 text-start">${L('ملاحظات', 'Notes')}</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[var(--border)]">
+                  ${(report.rows || []).map((r, i) => {
+                    const st = getStatusMeta(r.status);
+                    return `
+                      <tr>
+                        <td class="p-2 text-center font-bold">${i + 1}</td>
+                        <td class="p-2 font-bold whitespace-nowrap">${esc(r.workerName)}</td>
+                        <td class="p-2 font-mono whitespace-nowrap">${esc(r.companyId || '-')}</td>
+                        <td class="p-2 whitespace-nowrap">${esc(r.role || '-')}</td>
+                        <td class="p-2 text-center tabular-nums">${Number(r.hours || 0)}</td>
+                        <td class="p-2 text-center tabular-nums">${Number(r.ot || 0)}</td>
+                        <td class="p-2 text-center whitespace-nowrap"><span class="px-2 py-0.5 rounded-full font-bold text-[11px] ${st.cls}">${st.label}</span></td>
+                        <td class="p-2 text-center">${r.photoDataUrl ? `<img src="${r.photoDataUrl}" data-modal-zoom="${r.photoDataUrl}" class="w-12 h-9 object-cover rounded mx-auto cursor-pointer border border-[var(--border)]" />` : '—'}</td>
+                        <td class="p-2 text-[var(--muted-foreground)]">${esc(r.notes || '')}</td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+            ${isAdmin() ? `<div class="rounded-xl p-3 badge-marine text-xs font-bold flex justify-between"><span>${L('إجمالي التكلفة التقديرية لهذا التقرير:', 'Estimated Labor Cost for this Report:')}</span><span class="tabular-nums">${money(s.totalCost)}</span></div>` : ''}
+          </div>
+        `);
+        document.getElementById('btnPrintFromModal').onclick = () => printAttendanceReport(p, report);
+      }
+
+      function renderLaborScreen(main, p) {
+        ensureLaborData(p);
+        const draft = getLaborDraft(p, ui.laborDate);
+        const sheetRows = p.workers.map(w => {
+          const d = draft[w.id] || { hours: 8, ot: 0, status: 'present', photoDataUrl: '', photoTimestamp: '', notes: '' };
+          const isPres = d.status === 'present';
+          const effHours = isPres ? Number(d.hours || 0) : 0;
+          const effOt = isPres ? Number(d.ot || 0) : 0;
+          const dailyRate = Number(w.dailyRate || 150);
+          const cost = isPres ? ((effHours + effOt) / 8) * dailyRate : 0;
+          return { workerId: w.id, workerName: w.name, companyId: w.companyId || '', role: w.role || '', dailyRate, hours: Number(d.hours || 0), ot: Number(d.ot || 0), status: d.status, photoDataUrl: d.photoDataUrl || '', photoTimestamp: d.photoTimestamp || '', notes: d.notes || '', cost };
+        });
+        const kpi = computeSheetTotals(sheetRows);
+        const totalLoggedCost = p.laborLogs.reduce((a, x) => a + Number(x.totalCost || 0), 0);
+
+        main.innerHTML = `
+          ${backBar(L(`العودة لأيقونات ${p.name}`, `Back to ${p.name}`))}
+          <div class="space-y-4">
+            <!-- Header -->
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base sm:text-lg font-bold">${L('Daily Report — شيت حضور وانصراف العمال', 'Daily Report — Labor Attendance Sheet')}</h2>
+                <p class="text-xs text-[var(--muted-foreground)]">${L('قائمة العمال محفوظة تلقائياً — حدد الحالة والساعات والأوفر تايم والصورة الموثقة ثم اضغط Submit', 'Saved worker roster — set status, hours, OT, and stamped photo, then click Submit')}</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button id="btnAddSavedWorker" type="button" class="px-3.5 py-2 rounded-xl text-xs font-bold border border-[#2563eb] text-[#2563eb] hover:bg-blue-50 dark:hover:bg-blue-950/30 cursor-pointer">${L('+ إضافة عامل جديد للشيت', '+ Add New Worker')}</button>
+                <div class="flex rounded-xl border border-[var(--border)] overflow-hidden text-xs font-bold">
+                  <button id="tabLaborSheet" type="button" class="px-3 py-2 cursor-pointer ${ui.laborTab === 'sheet' ? 'marine-btn' : 'bg-[var(--card)]'}">${L('شيت التسجيل', 'Attendance Sheet')}</button>
+                  <button id="tabLaborReports" type="button" class="px-3 py-2 cursor-pointer ${ui.laborTab === 'reports' ? 'marine-btn' : 'bg-[var(--card)]'}">${L(`التقارير المرسلة (${p.attendanceSheets.length})`, `Submitted Reports (${p.attendanceSheets.length})`)}</button>
+                </div>
+              </div>
+            </div>
+
+            ${ui.laborTab === 'sheet' ? `
+              <!-- Date & Live KPI Strip -->
+              <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <label class="flex items-center gap-2 text-xs font-bold">
+                    <span>${L('تاريخ الشيت:', 'Sheet Date:')}</span>
+                    <input id="laborSheetDate" type="date" value="${esc(ui.laborDate)}" class="px-3 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono" />
+                  </label>
+                  <div class="flex flex-wrap gap-2 text-xs">
+                    <span class="px-2.5 py-1 rounded-full badge-neutral font-bold">${L('الإجمالي:', 'Total:')} <span id="kpiTotal">${kpi.total}</span></span>
+                    <span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold">${L('حاضر:', 'Present:')} <span id="kpiPresent">${kpi.present}</span></span>
+                    <span class="px-2.5 py-1 rounded-full bg-red-100 text-red-800 font-bold">${L('غايب:', 'Absent:')} <span id="kpiAbsent">${kpi.absent}</span></span>
+                    <span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 font-bold">${L('مرضية:', 'Sick:')} <span id="kpiSick">${kpi.sick}</span></span>
+                    <span class="px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 font-bold">${L('سنوية:', 'Annual:')} <span id="kpiAnnual">${kpi.annual}</span></span>
+                    <span class="px-2.5 py-1 rounded-full badge-marine font-bold">${L('الساعات:', 'Hours:')} <span id="kpiHrs">${kpi.totalHours}</span> | OT: <span id="kpiOt">${kpi.totalOt}</span></span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 9-Column Attendance Sheet Table -->
+              <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden shadow-sm">
+                <div class="overflow-x-auto">
+                  <table class="w-full text-xs">
+                    <thead class="bg-[#0f296b] text-white">
+                      <tr>
+                        <th class="p-2.5 text-center whitespace-nowrap w-10">#</th>
+                        <th class="p-2.5 text-start whitespace-nowrap min-w-[140px]">${L('اسم العامل', 'Worker Name')}</th>
+                        <th class="p-2.5 text-start whitespace-nowrap min-w-[100px]">${L('كود الشركة', 'Company ID')}</th>
+                        <th class="p-2.5 text-start whitespace-nowrap min-w-[130px]">${L('المسمى الوظيفي', 'Job Title')}</th>
+                        <th class="p-2.5 text-center whitespace-nowrap w-24">${L('ساعات العمل', 'Work Hours')}</th>
+                        <th class="p-2.5 text-center whitespace-nowrap w-24">${L('الأوفر تايم', 'Overtime')}</th>
+                        <th class="p-2.5 text-center whitespace-nowrap min-w-[135px]">${L('الحالة', 'Status')}</th>
+                        <th class="p-2.5 text-center whitespace-nowrap min-w-[115px]">${L('الصورة الموثقة', 'Verified Photo')}</th>
+                        <th class="p-2.5 text-start whitespace-nowrap min-w-[150px]">${L('ملاحظات', 'Notes')}</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-[var(--border)]">
+                      ${sheetRows.map((r, idx) => `
+                        <tr class="row-hover" data-wid="${esc(r.workerId)}">
+                          <td class="p-2 text-center font-bold tabular-nums text-[var(--muted-foreground)]">${idx + 1}</td>
+                          <td class="p-2 font-bold whitespace-nowrap">${esc(r.workerName)}</td>
+                          <td class="p-2 font-mono text-[#2563eb] font-bold whitespace-nowrap">${esc(r.companyId || '-')}</td>
+                          <td class="p-2 text-[var(--muted-foreground)] whitespace-nowrap">${esc(r.role || '-')}</td>
+                          <td class="p-2 text-center">
+                            <input type="number" step="0.5" min="0" max="24" data-field="hours" value="${r.hours}" class="w-16 px-2 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-center font-bold tabular-nums" />
+                          </td>
+                          <td class="p-2 text-center">
+                            <input type="number" step="0.5" min="0" max="16" data-field="ot" value="${r.ot}" class="w-16 px-2 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-center font-bold tabular-nums" />
+                          </td>
+                          <td class="p-2 text-center">
+                            <select data-field="status" class="w-full px-2 py-1.5 rounded-lg border border-[var(--border)] font-bold bg-[var(--background)]">
+                              <option value="present" ${r.status === 'present' ? 'selected' : ''}>${L('حاضر', 'Present')}</option>
+                              <option value="absent" ${r.status === 'absent' ? 'selected' : ''}>${L('غايب', 'Absent')}</option>
+                              <option value="sick" ${r.status === 'sick' ? 'selected' : ''}>${L('إجازة مرضية', 'Sick Leave')}</option>
+                              <option value="annual" ${r.status === 'annual' ? 'selected' : ''}>${L('إجازة سنوية', 'Annual Leave')}</option>
+                            </select>
+                          </td>
+                          <td class="p-2 text-center">
+                            <div class="flex items-center justify-center gap-1.5">
+                              ${r.photoDataUrl ? `<img src="${r.photoDataUrl}" data-zoom="${r.photoDataUrl}" class="w-10 h-8 object-cover rounded border border-[var(--border)] cursor-pointer" title="${esc(r.photoTimestamp)}" />` : ''}
+                              <button type="button" data-snap="${esc(r.workerId)}" class="px-2 py-1.5 rounded-lg border border-dashed border-[#2563eb] text-[#2563eb] font-bold text-[11px] cursor-pointer whitespace-nowrap">${r.photoDataUrl ? L('تغيير', 'Retake') : L('📷 صورة', '📷 Photo')}</button>
+                            </div>
+                          </td>
+                          <td class="p-2">
+                            <input type="text" data-field="notes" value="${esc(r.notes)}" placeholder="${L('ملاحظة...', 'Note...')}" class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)]" />
+                          </td>
+                        </tr>
+                      `).join('') || `<tr><td colspan="9" class="p-8 text-center text-[var(--muted-foreground)]">${L('لا يوجد عمال بعد. اضغط «+ إضافة عامل جديد للشيت» للبدء.', 'No workers yet. Click "+ Add New Worker" to start.')}</td></tr>`}
+                    </tbody>
+                  </table>
+                </div>
+                <div class="p-4 border-t border-[var(--border)] surface-subtle flex flex-wrap items-center justify-between gap-3">
+                  <div class="text-xs text-[var(--muted-foreground)]">${L('يتم حفظ قائمة العمال تلقائياً حتى لا تعيد كتابتها في الأيام القادمة.', 'Worker list is saved automatically for future daily sheets.')}</div>
+                  <button id="btnSubmitSheet" type="button" class="marine-btn px-6 py-2.5 rounded-xl text-sm font-bold cursor-pointer shadow-lg">✓ ${L('إرسال تقرير الحضور للإدارة (Submit)', 'Submit Attendance Report')}</button>
+                </div>
+              </div>
+            ` : `
+              <!-- Submitted Reports Archive -->
+              ${isAdmin() ? `<div class="rounded-xl p-3 badge-marine text-xs sm:text-sm font-bold flex justify-between"><span>${L('إجمالي تكلفة العمالة المعتمدة في المشروع:', 'Total Recorded Labor Cost in Project:')}</span><span class="tabular-nums">${money(totalLoggedCost)}</span></div>` : ''}
+              <div class="space-y-3">
+                ${p.attendanceSheets.map(rep => {
+                  const s = computeSheetTotals(rep.rows || []);
+                  return `
+                    <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                      <div class="space-y-1.5 min-w-0">
+                        <div class="flex flex-wrap items-center gap-2">
+                          <span class="font-bold text-sm text-[#0f296b] dark:text-blue-300">📋 ${L('تقرير يوم', 'Daily Sheet:')} ${esc(rep.date)}</span>
+                          <span class="font-mono text-[11px] badge-neutral px-2 py-0.5 rounded-full">${esc(rep.id)}</span>
+                        </div>
+                        <div class="text-xs text-[var(--muted-foreground)]">${L('بواسطة:', 'By:')} <strong>${esc(rep.engineerName)}</strong> · ${esc(rep.submittedAt)}</div>
+                        <div class="flex flex-wrap gap-1.5 text-[11px] font-bold">
+                          <span class="px-2 py-0.5 rounded-full badge-neutral">${L('الإجمالي:', 'Total:')} ${s.total}</span>
+                          <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">${L('حاضر:', 'Present:')} ${s.present}</span>
+                          <span class="px-2 py-0.5 rounded-full bg-red-100 text-red-800">${L('غايب:', 'Absent:')} ${s.absent}</span>
+                          <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">${L('مرضية:', 'Sick:')} ${s.sick}</span>
+                          <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">${L('سنوية:', 'Annual:')} ${s.annual}</span>
+                          <span class="px-2 py-0.5 rounded-full badge-marine">${s.totalHours}h / OT ${s.totalOt}h</span>
+                          ${isAdmin() ? `<span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 tabular-nums">${money(s.totalCost)}</span>` : ''}
+                        </div>
+                      </div>
+                      <div class="flex flex-wrap gap-2">
+                        <button type="button" data-view-rep="${esc(rep.id)}" class="px-3.5 py-2 rounded-xl border border-[var(--border)] text-xs font-bold cursor-pointer hover:bg-[var(--background)]">${L('عرض التقرير', 'View Report')}</button>
+                        <button type="button" data-print-rep="${esc(rep.id)}" class="marine-btn px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer">🖨️ ${L('طباعة', 'Print')}</button>
+                        ${isAdmin() ? `<button type="button" data-del-rep="${esc(rep.id)}" class="px-2.5 py-2 rounded-xl text-xs font-bold text-red-600 border border-red-200 hover:bg-red-50 cursor-pointer">✕</button>` : ''}
+                      </div>
+                    </div>
+                  `;
+                }).join('') || `<div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 text-center text-xs text-[var(--muted-foreground)]">${L('لم يتم إرسال أي تقارير حضور بعد.', 'No attendance reports submitted yet.')}</div>`}
+              </div>
+            `}
+          </div>
+        `;
+
+        const updateKpiLive = () => {
+          const curDraft = getLaborDraft(p, ui.laborDate);
+          const rows = p.workers.map(w => ({ status: curDraft[w.id]?.status || 'present', hours: curDraft[w.id]?.hours || 0, ot: curDraft[w.id]?.ot || 0 }));
+          const k = computeSheetTotals(rows);
+          const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+          set('kpiTotal', k.total); set('kpiPresent', k.present); set('kpiAbsent', k.absent);
+          set('kpiSick', k.sick); set('kpiAnnual', k.annual); set('kpiHrs', k.totalHours); set('kpiOt', k.totalOt);
+        };
+
         document.getElementById('btnBackHub').onclick = () => { ui.screen = 'hub'; renderAll(); };
-        document.getElementById('btnAddSavedWorker').onclick = () => openNewWorkerModal(p);
-        document.getElementById('btnLogWorkerAttendance').onclick = () => openLogLaborModal(p);
+        document.getElementById('btnAddSavedWorker').onclick = () => openNewWorkerModal(p, () => {
+          ui.laborTab = 'sheet';
+          getLaborDraft(p, ui.laborDate);
+          renderAll();
+        });
+        document.getElementById('tabLaborSheet').onclick = () => { ui.laborTab = 'sheet'; renderAll(); };
+        document.getElementById('tabLaborReports').onclick = () => { ui.laborTab = 'reports'; renderAll(); };
+
+        const dateInp = document.getElementById('laborSheetDate');
+        if (dateInp) {
+          dateInp.onchange = () => { ui.laborDate = dateInp.value || today(); renderAll(); };
+        }
+
+        main.querySelectorAll('tr[data-wid]').forEach(tr => {
+          const wid = tr.dataset.wid;
+          tr.querySelectorAll('[data-field]').forEach(el => {
+            el.oninput = el.onchange = () => {
+              const curDraft = getLaborDraft(p, ui.laborDate);
+              const f = el.dataset.field;
+              if (f === 'hours' || f === 'ot') {
+                curDraft[wid][f] = parseFloat(el.value) || 0;
+              } else if (f === 'status') {
+                curDraft[wid].status = el.value;
+                if (el.value !== 'present') {
+                  curDraft[wid].hours = 0; curDraft[wid].ot = 0;
+                  const hEl = tr.querySelector('[data-field="hours"]');
+                  const oEl = tr.querySelector('[data-field="ot"]');
+                  if (hEl) hEl.value = 0;
+                  if (oEl) oEl.value = 0;
+                } else if (!curDraft[wid].hours) {
+                  curDraft[wid].hours = 8;
+                  const hEl = tr.querySelector('[data-field="hours"]');
+                  if (hEl) hEl.value = 8;
+                }
+              } else {
+                curDraft[wid][f] = el.value;
+              }
+              updateKpiLive();
+            };
+          });
+        });
+
+        main.querySelectorAll('[data-snap]').forEach(btn => {
+          btn.onclick = () => {
+            const wid = btn.dataset.snap;
+            const w = p.workers.find(x => x.id === wid);
+            const idTag = w?.companyId ? ` | ID: ${w.companyId}` : '';
+            ui.pendingCameraCb = (file) => stampPhotoFile(file, `${L('العامل', 'Worker')}: ${w?.name || ''}${idTag} — ${p.name}`, `${ui.laborDate} | Marine PM`, (u, s) => {
+              const curDraft = getLaborDraft(p, ui.laborDate);
+              curDraft[wid].photoDataUrl = u;
+              curDraft[wid].photoTimestamp = s;
+              renderAll();
+              toast(L('تم ختم الصورة بالوقت والتاريخ', 'Photo stamped with date & time'));
+            });
+            document.getElementById('cameraStampInput').click();
+          };
+        });
+
+        const submitBtn = document.getElementById('btnSubmitSheet');
+        if (submitBtn) {
+          submitBtn.onclick = () => {
+            if (!p.workers.length) return toast(L('أضف عاملاً واحداً على الأقل أولاً', 'Add at least one worker first'), 'error');
+            const curDraft = getLaborDraft(p, ui.laborDate);
+            const sheetId = `ATT-${ui.laborDate.replace(/-/g, '')}-${String(Date.now()).slice(-4)}`;
+            const rows = p.workers.map(w => {
+              const d = curDraft[w.id] || { hours: 8, ot: 0, status: 'present', photoDataUrl: '', photoTimestamp: '', notes: '' };
+              const isPres = d.status === 'present';
+              const hours = isPres ? Number(d.hours || 0) : 0;
+              const ot = isPres ? Number(d.ot || 0) : 0;
+              const dailyRate = Number(w.dailyRate || 150);
+              const cost = isPres ? ((hours + ot) / 8) * dailyRate : 0;
+              return { workerId: w.id, workerName: w.name, companyId: w.companyId || '', role: w.role || '', hours, ot, status: d.status, photoDataUrl: d.photoDataUrl || '', photoTimestamp: d.photoTimestamp || '', notes: d.notes || '', dailyRate, cost };
+            });
+            const submittedAt = new Date().toLocaleString(appLang === 'en' ? 'en-GB' : 'ar-EG');
+            const report = { id: sheetId, date: ui.laborDate, engineerName: session.fullName, submittedAt, rows };
+            p.attendanceSheets.unshift(report);
+
+            // Sync present workers into laborLogs for accurate Management profitability & cost reports
+            rows.filter(r => r.status === 'present').forEach(r => {
+              p.laborLogs.unshift({
+                id: `ll-${sheetId}-${r.workerId}`,
+                sheetId,
+                date: ui.laborDate,
+                workerId: r.workerId,
+                companyId: r.companyId,
+                workerName: r.workerName,
+                role: r.role,
+                days: Number(((r.hours + r.ot) / 8).toFixed(2)),
+                dailyRate: r.dailyRate,
+                totalCost: Number(r.cost.toFixed(2)),
+                engineerName: session.fullName,
+                photoDataUrl: r.photoDataUrl,
+                photoTimestamp: r.photoTimestamp
+              });
+            });
+
+            const k = computeSheetTotals(rows);
+            notify('labor', L(`تقرير حضور عمال — ${p.name}`, `Labor Attendance Sheet — ${p.name}`), L(`أرسل ${session.fullName} شيت ${ui.laborDate}: ${k.present} حاضر، ${k.absent} غايب، ${k.sick} مرضية، ${k.annual} سنوية.`, `${session.fullName} submitted ${ui.laborDate} sheet: ${k.present} present, ${k.absent} absent, ${k.sick} sick, ${k.annual} annual.`), 'labor', p.id);
+            saveDB();
+            ui.laborTab = 'reports';
+            renderAll();
+            toast(L('تم إرسال تقرير الحضور للإدارة بنجاح', 'Attendance report submitted successfully'));
+          };
+        }
+
+        main.querySelectorAll('[data-view-rep]').forEach(btn => {
+          btn.onclick = () => {
+            const rep = p.attendanceSheets.find(x => x.id === btn.dataset.viewRep);
+            if (rep) openAttendanceReportModal(p, rep);
+          };
+        });
+        main.querySelectorAll('[data-print-rep]').forEach(btn => {
+          btn.onclick = () => {
+            const rep = p.attendanceSheets.find(x => x.id === btn.dataset.printRep);
+            if (rep) printAttendanceReport(p, rep);
+          };
+        });
+        main.querySelectorAll('[data-del-rep]').forEach(btn => {
+          btn.onclick = () => {
+            const id = btn.dataset.delRep;
+            p.attendanceSheets = p.attendanceSheets.filter(x => x.id !== id);
+            p.laborLogs = p.laborLogs.filter(x => x.sheetId !== id);
+            saveDB(); renderAll(); toast(L('تم حذف التقرير', 'Report deleted'));
+          };
+        });
         main.querySelectorAll('[data-zoom]').forEach(img => img.onclick = () => openModal(L('صورة العامل المختومة', 'Stamped Worker Photo'), `<img src="${img.dataset.zoom}" class="w-full rounded-xl" />`));
       }
 
@@ -1732,9 +2202,20 @@
         document.getElementById('mf').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); p.mixRatios.unshift({ id: `mx-${Date.now()}`, name: fd.get('name'), ratio: fd.get('ratio'), materialsText: fd.get('materialsText'), baseUnit: fd.get('baseUnit'), notes: '' }); saveDB(); closeModal(); renderAll(); toast(L('تم حفظ نسبة الخلط', 'Mix ratio saved')); };
       }
 
-      function openNewWorkerModal(p) {
+      function openNewWorkerModal(p, onAdded) {
         openModal(L('حفظ عامل جديد في سجل المشروع', 'Save New Worker to Project Registry'), `<form id="wf" class="space-y-3"><input name="companyId" required dir="ltr" placeholder="${L('Company ID (مثال: EMP-1005)', 'Company ID (e.g. EMP-1005)')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono"/><input name="name" required placeholder="${L('اسم العامل الكامل', 'Worker Full Name')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/><input name="role" required placeholder="${L('المهنة / التخصص', 'Trade / Role')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>${isAdmin() ? `<input name="dailyRate" type="number" step="1" required placeholder="${L(`اليومية (${esc(db.currency)})`, `Daily Rate (${esc(db.currency)})`)}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>` : ''}<button class="marine-btn w-full py-2 rounded-xl font-bold cursor-pointer">${L('حفظ العامل', 'Save Worker')}</button></form>`);
-        document.getElementById('wf').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); const cid = String(fd.get('companyId')).trim(); p.workers.push({ id: `w-${Date.now()}`, companyId: cid, name: String(fd.get('name')).trim(), role: String(fd.get('role')).trim(), dailyRate: parseFloat(fd.get('dailyRate')) || 150 }); saveDB(); closeModal(); renderAll(); toast(L(`تم حفظ العامل (${cid})`, `Worker saved (${cid})`)); };
+        document.getElementById('wf').onsubmit = (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const cid = String(fd.get('companyId')).trim();
+          const nw = { id: `w-${Date.now()}`, companyId: cid, name: String(fd.get('name')).trim(), role: String(fd.get('role')).trim(), dailyRate: parseFloat(fd.get('dailyRate')) || 150 };
+          p.workers.push(nw);
+          saveDB();
+          closeModal();
+          if (typeof onAdded === 'function') onAdded(nw);
+          else renderAll();
+          toast(L(`تم حفظ العامل (${cid})`, `Worker saved (${cid})`));
+        };
       }
 
       function openLogLaborModal(p) {
