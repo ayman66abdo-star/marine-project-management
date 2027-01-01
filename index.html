@@ -166,11 +166,16 @@
         <form id="loginForm" class="space-y-3.5">
           <div>
             <label id="lblUsername" class="block text-xs font-semibold mb-1">اسم المستخدم (Username)</label>
-            <input id="loginUsername" type="text" required placeholder="ayman / ahmed" class="w-full px-3.5 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-sm focus:outline-none focus:border-[#2563eb]" />
+            <input id="loginUsername" type="text" required dir="ltr" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" placeholder="ayman / ahmed" class="w-full px-3.5 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-sm focus:outline-none focus:border-[#2563eb]" />
           </div>
           <div>
             <label id="lblPassword" class="block text-xs font-semibold mb-1">كلمة المرور (Password)</label>
-            <input id="loginPassword" type="password" required placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-sm focus:outline-none focus:border-[#2563eb]" />
+            <div class="relative">
+              <input id="loginPassword" type="password" required dir="ltr" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="current-password" placeholder="••••••••" class="w-full px-3.5 py-2.5 pr-11 rounded-xl bg-[var(--background)] border border-[var(--border)] text-sm focus:outline-none focus:border-[#2563eb]" />
+              <button id="btnTogglePw" type="button" aria-label="Show or hide password" class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[var(--muted-foreground)] hover:text-[#2563eb] cursor-pointer">
+                <svg id="eyeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
           </div>
           <div id="loginErrorBox" class="hidden rounded-xl px-3 py-2 text-xs font-medium badge-error"></div>
           <button id="btnLoginSubmit" type="submit" class="w-full marine-btn py-2.5 rounded-xl text-sm font-bold cursor-pointer">دخول إلى المنصة</button>
@@ -2086,23 +2091,37 @@ CREATE POLICY "allow_anon_rw" ON marine_pm_state
           else toast(appLang === 'en' ? 'Cloud sync is configured by Management' : 'الربط السحابي يُدار من حساب Management', 'warning');
         };
 
+        document.getElementById('btnTogglePw').onclick = () => {
+          const inp = document.getElementById('loginPassword');
+          inp.type = inp.type === 'password' ? 'text' : 'password';
+        };
         document.getElementById('loginForm').onsubmit = (e) => {
           e.preventDefault();
           const err = document.getElementById('loginErrorBox'); err.classList.add('hidden');
           const un = document.getElementById('loginUsername').value.trim().toLowerCase();
-          const pw = document.getElementById('loginPassword').value;
+          const pw = document.getElementById('loginPassword').value.trim();
+          const showErr = (msg) => { err.textContent = msg; err.classList.remove('hidden'); };
+
           if (loginRoleChoice === 'admin') {
-            if (un === db.admin.username.toLowerCase() && pw === db.admin.password) {
+            if (un === db.admin.username.toLowerCase() && pw === String(db.admin.password).trim()) {
               session = { loggedIn: true, role: 'admin', userId: 'admin', username: un, fullName: db.admin.fullName };
-              ui.screen = 'projects'; renderAll(); toast(`أهلاً بك ${db.admin.fullName}`);
-            } else { err.textContent = 'بيانات دخول الإدارة غير صحيحة.'; err.classList.remove('hidden'); }
+              ui.screen = 'projects'; renderAll(); toast(`${L('أهلاً بك', 'Welcome')} ${db.admin.fullName}`);
+            } else if (db.users.some(x => x.username.toLowerCase() === un)) {
+              showErr(L('هذا الحساب تابع لقسم User — اضغط على زر User بالأعلى ثم ادخل.', 'This account is a User account — please tap User above to sign in.'));
+            } else {
+              showErr(L('اسم المستخدم أو كلمة المرور لقسم Management غير صحيحة.', 'Incorrect Management username or password.'));
+            }
           } else {
-            const u = db.users.find(x => x.username.toLowerCase() === un && x.password === pw);
-            if (!u) { err.textContent = 'اسم المستخدم أو كلمة المرور غير صحيحة.'; err.classList.remove('hidden'); return; }
-            if (u.status === 'pending' || !u.approved) { err.textContent = 'حسابك بانتظار إذن الدخول لأول مرة من Ayman Abd elgawwad.'; err.classList.remove('hidden'); return; }
-            if (u.status === 'suspended') { err.textContent = 'الحساب موقوف من الإدارة.'; err.classList.remove('hidden'); return; }
+            if (un === db.admin.username.toLowerCase() && pw === String(db.admin.password).trim()) {
+              showErr(L('هذا حساب الإدارة — اضغط على زر Management بالأعلى ثم اضغط دخول.', 'This is the Management account — please tap Management above and sign in.'));
+              return;
+            }
+            const u = db.users.find(x => x.username.toLowerCase() === un && String(x.password).trim() === pw);
+            if (!u) { showErr(L('اسم المستخدم أو كلمة المرور غير صحيحة.', 'Incorrect username or password.')); return; }
+            if (u.status === 'pending' || !u.approved) { showErr(L('حسابك بانتظار إذن الدخول لأول مرة من Ayman Abd elgawwad.', 'Your account is pending first-time approval from Ayman Abd elgawwad.')); return; }
+            if (u.status === 'suspended') { showErr(L('الحساب موقوف من الإدارة.', 'This account is suspended by Management.')); return; }
             session = { loggedIn: true, role: 'user', userId: u.id, username: u.username, fullName: u.fullName };
-            ui.screen = 'projects'; renderAll(); toast(`مرحباً ${u.fullName}`);
+            ui.screen = 'projects'; renderAll(); toast(`${L('مرحباً', 'Welcome')} ${u.fullName}`);
           }
         };
 
