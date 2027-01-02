@@ -850,6 +850,7 @@
         if (ui.screen === 'projects') crumb.textContent = tr('pickProj');
         else if (ui.screen === 'users') crumb.textContent = tr('usersTitle');
         else if (ui.screen === 'dcr') crumb.textContent = 'Daily comprehensive report (DCR)';
+        else if (ui.screen === 'complaints') crumb.textContent = L('الشكاوي', 'Complaints');
         else crumb.textContent = p ? `${p.name} (${p.code})` : tr('pickProj');
 
         document.getElementById('notifWrapper').classList.toggle('hidden', !isAdmin());
@@ -904,10 +905,10 @@
         if (ui.screen === 'projects') return renderProjectsScreen(main);
         if (ui.screen === 'users' && isAdmin()) return renderUsersScreen(main);
         if (ui.screen === 'dcr' && isAdmin()) return renderDcrScreen(main);
+        if (ui.screen === 'complaints') return renderComplaintsScreen(main);
         if (!p) return renderProjectsScreen(main);
         if (ui.screen === 'hub') return renderProjectHub(main, p);
         if (ui.screen === 'location') return renderLocationScreen(main, p);
-        if (ui.screen === 'complaints') return renderComplaintsScreen(main, p);
         if (ui.screen === 'ms') return renderMsScreen(main, p);
         if (ui.screen === 'drawings') return renderDrawingsScreen(main, p);
         if (ui.screen === 'mix') return renderMixScreen(main, p);
@@ -932,6 +933,9 @@
         const totalWorkersAll = projects.reduce((a, pr) => a + (pr.workers || []).length, 0);
         const totalEquipAll = projects.reduce((a, pr) => a + (pr.equipmentLogs || []).length, 0);
         const totalMatAll = projects.reduce((a, pr) => a + (pr.materialLogs || []).length, 0);
+        const allCmps = ensureGlobalComplaints();
+        const openCmpsCount = allCmps.filter(c => c.status !== 'closed').length;
+        const closedCmpsCount = allCmps.filter(c => c.status === 'closed').length;
 
         main.innerHTML = `
           <div class="space-y-6">
@@ -941,6 +945,9 @@
                 <p class="text-xs sm:text-sm text-[var(--muted-foreground)]">${L('اضغط على أيقونة المشروع لعرض المستندات والتقارير اليومية الخاصة به', 'Click a project card to open its documents and daily reports')}</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
+                <button id="btnGoComplaintsTop" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-red-600 text-white hover:bg-red-700 cursor-pointer flex items-center gap-1.5 shadow-sm">
+                  ⚠️ ${L('الشكاوي', 'Complaints')} ${openCmpsCount ? `<span class="px-1.5 py-0 rounded-full bg-white text-red-700 text-[11px] font-extrabold">${openCmpsCount}</span>` : ''}
+                </button>
                 ${isAdmin() ? `
                   <button id="btnGoDcrTop" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#0f296b] text-white hover:opacity-95 cursor-pointer flex items-center gap-1.5 shadow-sm">
                     📊 DCR
@@ -952,6 +959,25 @@
                 ` : ''}
               </div>
             </div>
+
+            <!-- Standalone Complaints Card (Separate from Bridges & Tunnels) -->
+            <button id="btnOpenComplaintsCard" type="button" class="w-full icon-tile ${appLang === 'en' ? 'text-left' : 'text-right'} bg-[var(--card)] border-2 border-red-200 dark:border-red-900/60 hover:border-red-500 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 cursor-pointer shadow-sm">
+              <div class="flex items-center gap-3.5 min-w-0">
+                <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0" style="background: rgba(220,38,38,0.12); color:#dc2626; border:1px solid rgba(220,38,38,0.28);">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                </div>
+                <div class="min-w-0">
+                  <div class="text-base sm:text-lg font-extrabold text-[var(--foreground)]">${L('الشكاوي (منفصلة عن الجسور والأنفاق)', 'Complaints (Independent of Bridges & Tunnels)')}</div>
+                  <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${isAdmin()
+                    ? L('أرسل الشكوى لمهندس التنفيذ واستلم صورة بعد وفيديو القياس مجمّعة للاستشاري', 'Send complaints to Site Engineer and collect closed ones for Consultant')
+                    : L('افتح الشكاوي المفتوحة وأرفق صورة بعد وفيديو القياس وأغلق الشكوى', 'Open pending complaints, upload After photo & measurement video, and close')}</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0 text-xs font-bold">
+                <span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">${L('مفتوحة:', 'Open:')} ${openCmpsCount}</span>
+                <span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">${L('مغلقة:', 'Closed:')} ${closedCmpsCount}</span>
+              </div>
+            </button>
 
             ${isAdmin() ? `
             <!-- Daily Comprehensive Report (DCR) Hub Card — Management Only -->
@@ -1033,6 +1059,8 @@
         `;
         main.querySelectorAll('[data-pickproj]').forEach(b => b.onclick = () => { ui.projectId = b.dataset.pickproj; ui.screen = 'hub'; renderAll(); });
         main.querySelectorAll('[data-dcr-tab]').forEach(b => b.onclick = () => { ui.dcrTab = b.dataset.dcrTab; ui.screen = 'dcr'; renderAll(); });
+        const bct = document.getElementById('btnGoComplaintsTop'); if (bct) bct.onclick = () => { ui.screen = 'complaints'; renderAll(); };
+        const bcc = document.getElementById('btnOpenComplaintsCard'); if (bcc) bcc.onclick = () => { ui.screen = 'complaints'; renderAll(); };
         const bdTop = document.getElementById('btnGoDcrTop'); if (bdTop) bdTop.onclick = () => { if (!ui.dcrTab) ui.dcrTab = 'labor'; ui.screen = 'dcr'; renderAll(); };
         const bdAll = document.getElementById('btnOpenDcrAll'); if (bdAll) bdAll.onclick = () => { ui.dcrTab = 'summary'; ui.screen = 'dcr'; renderAll(); };
         const bn = document.getElementById('btnNewProject'); if (bn) bn.onclick = openNewProjectModal;
@@ -1469,12 +1497,9 @@
       function renderProjectHub(main, p) {
         const pendingEq = (p.equipmentRequests || []).filter(r => r.status === 'pending').length;
         const pendingUsers = db.users.filter(u => u.status === 'pending').length;
-        if (!Array.isArray(p.complaints)) p.complaints = [];
-        const openCmp = p.complaints.filter(c => c.status !== 'approved').length;
 
         const icons = [
           { id: 'location', title: 'Location', sub: L(p.location || 'أضف موقع الجسر / النفق والخريطة', p.location || 'Add bridge / tunnel map location'), color: '#e11d48', svg: `<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>`, badge: p.locationUrl ? L('خريطة', 'Map') : L('موقع', 'Pin') },
-          { id: 'complaints', title: 'Complaints & JMS', sub: L('الشكاوي وصور قبل/بعد والفيديو وشيت JMS', 'Complaints, before/after, video & JMS sheet'), color: '#dc2626', svg: `<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>`, badge: openCmp ? `${openCmp} ${L('مفتوحة', 'open')}` : `${p.complaints.length}`, alert: openCmp > 0 },
           { id: 'ms', title: 'Method Statement', sub: L('ملفات PDF المعتمدة حسب النشاط', 'Approved PDFs by activity'), color: '#2563eb', svg: `<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15l2 2 4-4"/>`, badge: `${p.methodStatements.length}` },
           { id: 'drawings', title: 'Approved Drawings', sub: L('كل اللوحات المعتمدة من الاستشاري (PDF)', 'Consultant-approved PDF drawings'), color: '#0284c7', svg: `<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/>`, badge: `${p.drawings.length}` },
           { id: 'mix', title: 'Mix Ratios', sub: L('نسب الخلط الموصي بها (PDF / CSV)', 'Recommended mix ratios (PDF / CSV)'), color: '#0d9488', svg: `<path d="M10 2v7.31L4.6 19.3A2 2 0 0 0 6.3 22h11.4a2 2 0 0 0 1.7-2.7L14 9.31V2"/><line x1="8.5" y1="2" x2="15.5" y2="2"/>`, badge: `${p.mixRatios.length}` },
@@ -1625,33 +1650,41 @@
       }
 
       // ============================================================
-      // COMPLAINTS & JMS (Joint Measurement Sheet) MODULE
       // ============================================================
-      const COMPLAINT_SOURCES = [
-        { id: 'user', label: 'User', cls: 'bg-blue-100 text-blue-800' },
-        { id: 'estijaba', label: 'Estijaba platform', cls: 'bg-indigo-100 text-indigo-800' },
-        { id: 'uis', label: 'UIS', cls: 'bg-purple-100 text-purple-800' },
-        { id: 'whatsapp', label: 'WhatsApp', cls: 'bg-emerald-100 text-emerald-800' },
-        { id: 'accident', label: 'Accident', cls: 'bg-red-100 text-red-800' }
-      ];
-
-      function getComplaintSourceMeta(id) {
-        return COMPLAINT_SOURCES.find(s => s.id === id) || COMPLAINT_SOURCES[0];
-      }
-
-      function getComplaintStatusMeta(st) {
-        switch (st) {
-          case 'approved':
-            return { label: L('معتمد من الاستشاري', 'Consultant Approved'), bg: '#dcfce7', fg: '#166534', cls: 'bg-emerald-100 text-emerald-800' };
-          case 'pending_consultant':
-            return { label: L('بانتظار اعتماد الاستشاري', 'Pending Consultant'), bg: '#fef3c7', fg: '#92400e', cls: 'bg-amber-100 text-amber-800' };
-          case 'in_progress':
-            return { label: L('قيد المعالجة', 'In Progress'), bg: '#dbeafe', fg: '#1e40af', cls: 'bg-blue-100 text-blue-800' };
-          case 'rejected':
-            return { label: L('مُعاد للمراجعة', 'Returned'), bg: '#fee2e2', fg: '#991b1b', cls: 'bg-red-100 text-red-800' };
-          default:
-            return { label: L('مُرسَلة لمهندس التنفيذ', 'Assigned'), bg: '#f1f5f9', fg: '#334155', cls: 'bg-slate-100 text-slate-800' };
+      // STANDALONE COMPLAINTS MODULE (Independent of Bridges/Tunnels)
+      // ============================================================
+      function ensureGlobalComplaints() {
+        if (!Array.isArray(db.complaints)) db.complaints = [];
+        // One-time migration from any old project-level complaints
+        if (Array.isArray(db.projects)) {
+          db.projects.forEach(pr => {
+            if (Array.isArray(pr.complaints) && pr.complaints.length) {
+              pr.complaints.forEach(old => {
+                if (!db.complaints.some(x => x.id === old.id)) {
+                  db.complaints.push({
+                    id: old.id || `cmp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                    code: old.refNo || `CMP-${String(db.complaints.length + 1).padStart(3, '0')}`,
+                    date: old.date || today(),
+                    type: old.damageType || old.type || '',
+                    location: old.location || '',
+                    description: old.description || '',
+                    beforePhoto: old.beforePhoto || '',
+                    afterPhoto: old.afterPhoto || '',
+                    videoName: old.videoName || '',
+                    videoDataUrl: old.videoDataUrl || '',
+                    videoLink: old.videoLink || '',
+                    status: (old.status === 'approved' || old.status === 'pending_consultant' || old.status === 'closed') ? 'closed' : 'open',
+                    closedBy: old.closedBy || '',
+                    closedAt: old.closedAt || ''
+                  });
+                }
+              });
+              pr.complaints = [];
+              saveDB();
+            }
+          });
         }
+        return db.complaints;
       }
 
       function pickImageDataUrl(cb) {
@@ -1679,12 +1712,9 @@
         inp.click();
       }
 
-      function printComplaintsJmsSheet(p, rows) {
+      function printComplaintsBatch(rows, tabLabel) {
         const logoSrc = document.querySelector('header img[alt="EGIS Logo"]')?.src || '';
         const dir = appLang === 'en' ? 'ltr' : 'rtl';
-        const totalVal = rows.reduce((a, x) => a + Number(x.workValue || 0), 0);
-        const approvedCount = rows.filter(x => x.status === 'approved').length;
-
         const box = document.getElementById('printReportContainer');
         box.innerHTML = `
           <div dir="${dir}" style="font-family:'Cairo','Inter',sans-serif; color:#0f172a;">
@@ -1693,61 +1723,48 @@
                 ${logoSrc ? `<span style="display:inline-flex; align-items:center; background:#0f296b; padding:4px 8px; border-radius:6px; -webkit-print-color-adjust:exact; print-color-adjust:exact;"><img src="${logoSrc}" alt="EGIS" style="height:24px; width:auto; display:block;"/></span>` : ''}
                 <div>
                   <div style="font-size:18px; font-weight:800; color:#0f296b;">Marine project management</div>
-                  <div style="font-size:12px; font-weight:700; color:#1d4ed8;">${L('سجل الشكاوي وجدول القياسات المشتركة (Complaints & JMS Sheet)', 'Complaints & Joint Measurement Sheet (JMS)')}</div>
+                  <div style="font-size:12px; font-weight:700; color:#1d4ed8;">${L('كشف الشكاوي المجمّع للاعتماد', 'Complaints Batch Report')} — ${esc(tabLabel)}</div>
                 </div>
               </div>
               <div style="text-align:${dir === 'rtl' ? 'left' : 'right'}; font-size:11px; color:#334155;">
-                <div><strong>${L('المشروع:', 'Project:')}</strong> ${esc(p.name)} (${esc(p.code || '')})</div>
                 <div><strong>${L('التاريخ:', 'Date:')}</strong> ${today()}</div>
-                <div><strong>${L('إجمالي الشكاوي:', 'Total:')}</strong> ${rows.length} | <strong>${L('معتمد:', 'Approved:')}</strong> ${approvedCount}</div>
+                <div><strong>${L('العدد:', 'Total:')}</strong> ${rows.length}</div>
               </div>
             </div>
 
             <table class="print-table">
               <thead>
                 <tr>
-                  <th style="width:24px;text-align:center;">#</th>
-                  <th>${L('المرجع', 'Ref.')}</th>
-                  <th>${L('المصدر', 'Source')}</th>
-                  <th>${L('نوع الشكوى / الضرر', 'Complaint / Damage')}</th>
+                  <th style="width:26px;text-align:center;">#</th>
+                  <th>${L('الكود', 'ID')}</th>
+                  <th>${L('التاريخ', 'Date')}</th>
+                  <th>${L('نوع الشكوى', 'Complaint Type')}</th>
                   <th>${L('الموقع', 'Location')}</th>
+                  <th>${L('الوصف', 'Description')}</th>
                   <th style="text-align:center;">${L('قبل', 'Before')}</th>
                   <th style="text-align:center;">${L('بعد', 'After')}</th>
-                  <th>${L('القياسات (JMS)', 'Measurements')}</th>
-                  <th style="text-align:center;">${L('قيمة الأعمال', 'Work Value')}</th>
                   <th style="text-align:center;">${L('الحالة', 'Status')}</th>
                 </tr>
               </thead>
               <tbody>
-                ${rows.map((c, i) => {
-                  const src = getComplaintSourceMeta(c.source);
-                  const st = getComplaintStatusMeta(c.status);
-                  return `
-                    <tr>
-                      <td style="text-align:center;">${i + 1}</td>
-                      <td style="font-family:monospace; font-weight:700;">${esc(c.refNo)}</td>
-                      <td>${esc(src.label)}</td>
-                      <td>${esc(c.damageType)}</td>
-                      <td>${esc(c.location || '')}</td>
-                      <td style="text-align:center;">${c.beforePhoto ? `<img src="${c.beforePhoto}" style="width:52px;height:38px;object-fit:cover;border-radius:4px;"/>` : '—'}</td>
-                      <td style="text-align:center;">${c.afterPhoto ? `<img src="${c.afterPhoto}" style="width:52px;height:38px;object-fit:cover;border-radius:4px;"/>` : '—'}</td>
-                      <td>${esc(c.measurementsText || '')}${c.qty ? ` (${c.qty} ${esc(c.unit || '')})` : ''}</td>
-                      <td style="text-align:center; font-weight:700;">${money(c.workValue || 0)}</td>
-                      <td style="text-align:center;"><span class="print-badge" style="background:${st.bg};color:${st.fg};">${st.label}</span></td>
-                    </tr>`;
-                }).join('')}
+                ${rows.map((c, i) => `
+                  <tr>
+                    <td style="text-align:center;font-weight:700;">${i + 1}</td>
+                    <td style="font-family:monospace;font-weight:700;">${esc(c.code)}</td>
+                    <td style="white-space:nowrap;">${esc(c.date)}</td>
+                    <td style="font-weight:700;">${esc(c.type)}</td>
+                    <td>${esc(c.location || '—')}</td>
+                    <td>${esc(c.description || '—')}</td>
+                    <td style="text-align:center;">${c.beforePhoto ? `<img src="${c.beforePhoto}" style="width:56px;height:42px;object-fit:cover;border-radius:4px;"/>` : '—'}</td>
+                    <td style="text-align:center;">${c.afterPhoto ? `<img src="${c.afterPhoto}" style="width:56px;height:42px;object-fit:cover;border-radius:4px;"/>` : '—'}</td>
+                    <td style="text-align:center;"><span class="print-badge" style="background:${c.status === 'closed' ? '#dcfce7' : '#fef3c7'};color:${c.status === 'closed' ? '#166534' : '#92400e'};">${c.status === 'closed' ? L('تم غلق الشكوى', 'Closed') : L('مفتوحة', 'Open')}</span></td>
+                  </tr>`).join('')}
               </tbody>
             </table>
 
-            <div style="margin-top:12px; padding:10px; border:1px solid #93c5fd; background:#eff6ff; border-radius:8px; font-size:12px; display:flex; justify-content:space-between;">
-              <strong>${L('إجمالي قيمة تنفيذ الأعمال (Total JMS Value):', 'Total Work Execution Value (JMS):')}</strong>
-              <strong style="color:#0f296b; font-size:14px;">${money(totalVal)}</strong>
-            </div>
-
-            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:24px; margin-top:28px; font-size:11px; text-align:center;" class="print-page-break">
-              <div><div style="border-bottom:1px solid #64748b; height:28px; margin-bottom:6px;"></div><strong>${L('مهندس التنفيذ', 'Site Engineer')}</strong></div>
-              <div><div style="border-bottom:1px solid #64748b; height:28px; margin-bottom:6px;"></div><strong>${L('إدارة المشروع / Management', 'Project Engineer')}</strong><br/>${esc(db.admin.fullName)}</div>
-              <div><div style="border-bottom:1px solid #64748b; height:28px; margin-bottom:6px;"></div><strong>${L('اعتماد الاستشاري', 'Consultant Approval')}</strong></div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:36px; margin-top:32px; font-size:11px; text-align:center;" class="print-page-break">
+              <div><div style="border-bottom:1px solid #64748b; height:28px; margin-bottom:6px;"></div><strong>${L('إدارة المشروع / Project Engineer', 'Project Engineer')}</strong><br/>${esc(db.admin.fullName)}</div>
+              <div><div style="border-bottom:1px solid #64748b; height:28px; margin-bottom:6px;"></div><strong>${L('توقيع واعتماد الاستشاري', 'Consultant Signature')}</strong></div>
             </div>
           </div>
         `;
@@ -1755,312 +1772,235 @@
         setTimeout(() => { window.print(); setTimeout(() => document.body.classList.remove('printing-report'), 500); }, 120);
       }
 
-      function openComplaintModal(p, existing) {
-        if (!Array.isArray(p.complaints)) p.complaints = [];
-        const isEdit = !!existing;
-        const c = existing || {
-          id: `cmp-${Date.now()}`,
-          refNo: `CMP-${p.code || 'PRJ'}-${String(p.complaints.length + 1).padStart(3, '0')}`,
-          date: today(),
-          source: 'estijaba',
-          damageType: '',
-          location: p.location || '',
-          assignedTo: '',
-          description: '',
-          refScreenshot: '',
-          beforePhoto: '',
-          afterPhoto: '',
-          measurementsText: '',
-          qty: '',
-          unit: 'm²',
-          unitRate: '',
-          workValue: 0,
-          videoLink: '',
-          videoName: '',
-          videoDataUrl: '',
-          jmsPdfName: '',
-          jmsPdfDataUrl: '',
-          status: 'assigned'
-        };
-        let state = { ...c };
-
-        openModal(
-          isEdit ? L(`تحديث الشكوى وJMS — ${c.refNo}`, `Update Complaint & JMS — ${c.refNo}`) : L('تسجيل شكوى جديدة وإرسالها لمهندس التنفيذ', 'Log New Complaint & Assign to Engineer'),
-          `
-          <form id="cmpForm" class="space-y-3 text-xs sm:text-sm">
-            <div class="grid grid-cols-2 gap-2">
-              <div>
-                <label class="block text-[11px] font-bold text-[var(--muted-foreground)] mb-1">${L('رقم مرجع الشكوى', 'Reference No.')}</label>
-                <input name="refNo" required dir="ltr" value="${esc(state.refNo)}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono font-bold" />
-              </div>
-              <div>
-                <label class="block text-[11px] font-bold text-[var(--muted-foreground)] mb-1">${L('مصدر الشكوى', 'Complaint Source')}</label>
-                <select name="source" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] font-bold">
-                  ${COMPLAINT_SOURCES.map(s => `<option value="${s.id}" ${state.source === s.id ? 'selected' : ''}>${s.label}</option>`).join('')}
-                </select>
-              </div>
-            </div>
-
+      // Management ONLY: Simple 4-field form (Type, Location, Before Photo, Description)
+      function openNewComplaintModal() {
+        const list = ensureGlobalComplaints();
+        let beforePhoto = '';
+        openModal(L('إرسال شكوى جديدة لمهندس التنفيذ', 'Send New Complaint to Site Engineer'), `
+          <form id="newCmpForm" class="space-y-3 text-xs sm:text-sm">
             <div>
-              <label class="block text-[11px] font-bold text-[var(--muted-foreground)] mb-1">${L('نوع الشكوى / الضرر', 'Complaint / Damage Type')}</label>
-              <select id="cmpTypePreset" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] mb-1.5">
-                <option value="">${L('— اختر نوعاً جاهزاً أو اكتب بالأسفل —', '— Select preset or type below —')}</option>
+              <label class="block text-xs font-bold text-[var(--muted-foreground)] mb-1">${L('نوع الشكوى', 'Complaint Type')}</label>
+              <select id="ncPreset" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] mb-1.5">
+                <option value="">${L('— اختر نوعاً أو اكتب بالأسفل —', '— Pick a preset or type below —')}</option>
                 <option value="${L('حفرة في الطريق', 'Pothole in road')}">${L('حفرة في الطريق', 'Pothole in road')}</option>
                 <option value="${L('تضرر في فاصل تمدد', 'Damaged expansion joint')}">${L('تضرر في فاصل تمدد', 'Damaged expansion joint')}</option>
-                <option value="${L('فتح الجانتري محدد الارتفاعات نتيجة اصطدام سيارة', 'Height-limiter gantry opened by vehicle hit')}">${L('فتح الجانتري محدد الارتفاعات نتيجة اصطدام سيارة', 'Height-limiter gantry opened by vehicle hit')}</option>
+                <option value="${L('فتح الجانتري محدد الارتفاعات نتيجة اصطدام سيارة', 'Height-limiter gantry hit')}">${L('فتح الجانتري محدد الارتفاعات نتيجة اصطدام سيارة', 'Height-limiter gantry hit')}</option>
                 <option value="${L('أضرار في الفواصل', 'Joint damage')}">${L('أضرار في الفواصل', 'Joint damage')}</option>
                 <option value="${L('أضرار في الحواجز الخرسانية', 'Concrete barrier damage')}">${L('أضرار في الحواجز الخرسانية', 'Concrete barrier damage')}</option>
               </select>
-              <input id="cmpDamageInput" name="damageType" required value="${esc(state.damageType)}" placeholder="${L('وصف نوع الضرر...', 'Damage type...')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]" />
+              <input id="ncType" name="type" required placeholder="${L('اكتب نوع الشكوى...', 'Enter complaint type...')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]" />
             </div>
-
-            <div class="grid grid-cols-2 gap-2">
-              <div>
-                <label class="block text-[11px] font-bold text-[var(--muted-foreground)] mb-1">${L('موقع الضرر', 'Damage Location')}</label>
-                <input name="location" value="${esc(state.location)}" placeholder="${L('مثال: Pier P2 / Lane 2', 'e.g. Pier P2 / Lane 2')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]" />
-              </div>
-              <div>
-                <label class="block text-[11px] font-bold text-[var(--muted-foreground)] mb-1">${L('إسناد لمهندس التنفيذ', 'Assign Engineer')}</label>
-                <input name="assignedTo" value="${esc(state.assignedTo)}" placeholder="${L('اسم المهندس', 'Engineer name')}" list="engListCmp" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]" />
-                <datalist id="engListCmp">${db.users.map(u => `<option value="${esc(u.fullName)}">`).join('')}</datalist>
-              </div>
+            <div>
+              <label class="block text-xs font-bold text-[var(--muted-foreground)] mb-1">${L('الموقع', 'Location')}</label>
+              <input name="location" required placeholder="${L('اكتب موقع الشكوى في أي مكان...', 'Enter location (anywhere)...')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]" />
             </div>
-
-            <textarea name="description" rows="2" placeholder="${L('تفاصيل إضافية من الإيميل أو رسالة الواتساب...', 'Additional details from email / WhatsApp...')}" class="w-full p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">${esc(state.description)}</textarea>
-
-            <!-- Photos Section -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-              <div class="p-2.5 rounded-xl surface-subtle border border-[var(--border)] space-y-1.5 text-center">
-                <div class="text-[11px] font-bold">${L('سكرين شوت الإيميل / واتساب', 'Email / WhatsApp Ref.')}</div>
-                <div id="prevRefShot">${state.refScreenshot ? `<img src="${state.refScreenshot}" class="w-full h-20 object-cover rounded-lg"/>` : ''}</div>
-                <button id="btnUpRefShot" type="button" class="w-full py-1.5 rounded-lg border border-dashed border-[#2563eb] text-[#2563eb] font-bold text-[11px] cursor-pointer">${L('رفع سكرين شوت', 'Upload Screenshot')}</button>
-              </div>
-              <div class="p-2.5 rounded-xl surface-subtle border border-[var(--border)] space-y-1.5 text-center">
-                <div class="text-[11px] font-bold">${L('الصورة قبل المعالجة', 'Before Photo')}</div>
-                <div id="prevBefore">${state.beforePhoto ? `<img src="${state.beforePhoto}" class="w-full h-20 object-cover rounded-lg"/>` : ''}</div>
-                <button id="btnUpBefore" type="button" class="w-full py-1.5 rounded-lg border border-dashed border-amber-600 text-amber-700 font-bold text-[11px] cursor-pointer">${L('رفع / التقاط قبل', 'Upload Before')}</button>
-              </div>
-              <div class="p-2.5 rounded-xl surface-subtle border border-[var(--border)] space-y-1.5 text-center">
-                <div class="text-[11px] font-bold">${L('الصورة بعد المعالجة', 'After Photo')}</div>
-                <div id="prevAfter">${state.afterPhoto ? `<img src="${state.afterPhoto}" class="w-full h-20 object-cover rounded-lg"/>` : ''}</div>
-                <button id="btnUpAfter" type="button" class="w-full py-1.5 rounded-lg border border-dashed border-emerald-600 text-emerald-700 font-bold text-[11px] cursor-pointer">${L('رفع / التقاط بعد', 'Upload After')}</button>
-              </div>
+            <div>
+              <label class="block text-xs font-bold text-[var(--muted-foreground)] mb-1">${L('صورة قبل المعالجة', 'Before Photo')}</label>
+              <div id="ncBeforePrev" class="mb-1.5"></div>
+              <button id="btnNcBefore" type="button" class="w-full py-2.5 rounded-xl border-2 border-dashed border-amber-500 text-amber-700 font-bold cursor-pointer">📷 ${L('رفع / التقاط صورة قبل', 'Upload / Capture Before Photo')}</button>
             </div>
+            <div>
+              <label class="block text-xs font-bold text-[var(--muted-foreground)] mb-1">${L('وصف الشكوى', 'Description')}</label>
+              <textarea name="description" rows="3" required placeholder="${L('اكتب وصفاً مختصراً للشكوى...', 'Write a brief description...')}" class="w-full p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"></textarea>
+            </div>
+            <button type="submit" class="marine-btn w-full py-2.5 rounded-xl font-bold cursor-pointer shadow">✓ ${L('إرسال الشكوى لمهندس التنفيذ', 'Send Complaint to Engineer')}</button>
+          </form>
+        `);
+        document.getElementById('ncPreset').onchange = (e) => { if (e.target.value) document.getElementById('ncType').value = e.target.value; };
+        document.getElementById('btnNcBefore').onclick = () => pickImageDataUrl((u) => {
+          beforePhoto = u;
+          document.getElementById('ncBeforePrev').innerHTML = `<img src="${u}" class="w-full max-h-48 object-cover rounded-xl border border-[var(--border)]"/>`;
+        });
+        document.getElementById('newCmpForm').onsubmit = (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const nextNum = list.length + 1;
+          const item = {
+            id: `cmp-${Date.now()}`,
+            code: `CMP-${String(nextNum).padStart(3, '0')}`,
+            date: today(),
+            type: String(fd.get('type') || '').trim(),
+            location: String(fd.get('location') || '').trim(),
+            description: String(fd.get('description') || '').trim(),
+            beforePhoto,
+            afterPhoto: '',
+            videoName: '',
+            videoDataUrl: '',
+            videoLink: '',
+            status: 'open',
+            closedBy: '',
+            closedAt: ''
+          };
+          list.unshift(item);
+          notify('complaint', L(`شكوى جديدة — ${item.code}`, `New Complaint — ${item.code}`), `${item.type} — ${item.location}`, 'complaints');
+          saveDB(); closeModal(); renderAll();
+          toast(L('تم إرسال الشكوى لمهندس التنفيذ', 'Complaint sent to Site Engineer'));
+        };
+      }
 
-            <!-- Measurements & Video -->
-            <div class="p-3 rounded-xl surface-subtle border border-[var(--border)] space-y-2">
-              <div class="text-xs font-bold text-[#0f296b] dark:text-blue-300">📐 ${L('القياسات والفيديو التوثيقي (JMS)', 'Measurements & Video Documentation (JMS)')}</div>
-              <input name="measurementsText" value="${esc(state.measurementsText)}" placeholder="${L('مثال: الطول 3.5م × العرض 1.2م × العمق 0.08م', 'e.g. L 3.5m × W 1.2m × D 0.08m')}" class="w-full px-3 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)]" />
-              <div class="grid grid-cols-3 gap-2">
-                <input id="cmpQty" name="qty" type="number" step="0.01" value="${esc(state.qty)}" placeholder="${L('الكمية', 'Qty')}" class="px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)]" />
-                <input name="unit" value="${esc(state.unit || 'm²')}" placeholder="${L('الوحدة', 'Unit')}" class="px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)]" />
-                ${isAdmin() ? `<input id="cmpRate" name="unitRate" type="number" step="0.01" value="${esc(state.unitRate)}" placeholder="${L('سعر الوحدة', 'Unit Rate')}" class="px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)]" />` : `<div class="text-[11px] text-[var(--muted-foreground)] flex items-center">${L('التكلفة من الإدارة', 'Cost by Mgmt')}</div>`}
-              </div>
-              ${isAdmin() ? `
-                <div>
-                  <label class="block text-[11px] font-bold text-emerald-700 mb-1">${L(`قيمة تنفيذ الأعمال (${esc(db.currency)})`, `Work Execution Value (${esc(db.currency)})`)}</label>
-                  <input id="cmpValue" name="workValue" type="number" step="0.01" value="${esc(state.workValue || '')}" placeholder="0.00" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-emerald-400 font-extrabold text-emerald-700 tabular-nums" />
-                </div>
-              ` : ''}
+      // Site Engineer: Simple 3-field form (After Photo, Measurement Video, Close status)
+      function openCloseComplaintModal(item) {
+        let afterPhoto = item.afterPhoto || '';
+        let videoName = item.videoName || '';
+        let videoDataUrl = item.videoDataUrl || '';
+        openModal(L(`معالجة وإغلاق الشكوى — ${item.code}`, `Close Complaint — ${item.code}`), `
+          <form id="closeCmpForm" class="space-y-3 text-xs sm:text-sm">
+            <div class="p-3 rounded-xl surface-subtle border border-[var(--border)] space-y-1 text-xs">
+              <div class="font-bold text-sm">${esc(item.type)}</div>
+              <div class="text-[var(--muted-foreground)]">📍 ${esc(item.location)} · ${esc(item.date)}</div>
+              <div class="text-[var(--foreground)]">${esc(item.description)}</div>
+              ${item.beforePhoto ? `<img src="${item.beforePhoto}" class="w-full max-h-40 object-cover rounded-lg mt-2 border border-amber-300"/>` : ''}
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-[var(--muted-foreground)] mb-1">${L('صورة بعد المعالجة', 'After Photo')}</label>
+              <div id="ccAfterPrev" class="mb-1.5">${afterPhoto ? `<img src="${afterPhoto}" class="w-full max-h-44 object-cover rounded-xl border border-emerald-400"/>` : ''}</div>
+              <button id="btnCcAfter" type="button" class="w-full py-2.5 rounded-xl border-2 border-dashed border-emerald-600 text-emerald-700 font-bold cursor-pointer">📷 ${L('رفع / التقاط صورة بعد', 'Upload / Capture After Photo')}</button>
+            </div>
+            <div class="space-y-1.5">
+              <label class="block text-xs font-bold text-[var(--muted-foreground)]">${L('فيديو للقياس', 'Measurement Video')}</label>
               <div class="flex flex-wrap items-center gap-2">
-                <button id="btnUpVideo" type="button" class="px-3 py-1.5 rounded-lg border border-dashed border-[#2563eb] text-[#2563eb] font-bold text-[11px] cursor-pointer">🎥 ${L('إرفاق فيديو القياس', 'Attach Video')}</button>
-                <span id="cmpVideoLbl" class="text-[11px] text-[var(--muted-foreground)]">${esc(state.videoName || L('لا يوجد فيديو مرفق', 'No video attached'))}</span>
+                <button id="btnCcVideo" type="button" class="px-3.5 py-2 rounded-xl border border-dashed border-[#2563eb] text-[#2563eb] font-bold text-xs cursor-pointer">🎥 ${L('رفع فيديو القياس', 'Attach Video')}</button>
+                <span id="ccVideoLbl" class="text-[11px] text-[var(--muted-foreground)]">${esc(videoName || L('لا يوجد فيديو مرفق', 'No video attached'))}</span>
               </div>
-              <input name="videoLink" dir="ltr" value="${esc(state.videoLink || '')}" placeholder="${L('أو رابط الفيديو (Google Drive / WhatsApp)...', 'Or video link (Google Drive / WhatsApp)...')}" class="w-full px-3 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs font-mono" />
+              <input name="videoLink" dir="ltr" value="${esc(item.videoLink || '')}" placeholder="${L('أو رابط الفيديو (Drive / WhatsApp)...', 'Or video link (Drive / WhatsApp)...')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs font-mono" />
             </div>
-
-            <!-- JMS/GMS PDF & Status -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div class="p-2.5 rounded-xl surface-subtle border border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
-                <span id="cmpPdfLbl" class="text-[11px] font-bold truncate">${esc(state.jmsPdfName || L('ملف JMS / GMS PDF', 'JMS / GMS PDF'))}</span>
-                <button id="btnUpJmsPdf" type="button" class="px-2.5 py-1 rounded-lg marine-btn text-[11px] font-bold cursor-pointer">📄 ${L('رفع PDF', 'Upload PDF')}</button>
-              </div>
+            <div>
+              <label class="block text-xs font-bold text-[var(--muted-foreground)] mb-1">${L('حالة الشكوى', 'Status')}</label>
               <select name="status" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] font-bold">
-                <option value="assigned" ${state.status === 'assigned' ? 'selected' : ''}>${L('مُرسَلة لمهندس التنفيذ', 'Assigned to Engineer')}</option>
-                <option value="in_progress" ${state.status === 'in_progress' ? 'selected' : ''}>${L('قيد المعالجة', 'In Progress')}</option>
-                <option value="pending_consultant" ${state.status === 'pending_consultant' ? 'selected' : ''}>${L('بانتظار مراجعة واعتماد الاستشاري', 'Pending Consultant Review')}</option>
-                ${isAdmin() ? `<option value="approved" ${state.status === 'approved' ? 'selected' : ''}>${L('معتمد من الاستشاري ✓', 'Consultant Approved ✓')}</option>` : ''}
-                ${isAdmin() ? `<option value="rejected" ${state.status === 'rejected' ? 'selected' : ''}>${L('مُعاد للمراجعة', 'Returned')}</option>` : ''}
+                <option value="closed" selected>✓ ${L('تم غلق الشكوى', 'Closed')}</option>
+                <option value="open">${L('ما زالت مفتوحة', 'Still Open')}</option>
               </select>
             </div>
-
-            <button type="submit" class="marine-btn w-full py-2.5 rounded-xl font-bold cursor-pointer shadow">💾 ${isEdit ? L('حفظ التحديثات', 'Save Updates') : L('حفظ وإرسال الشكوى لمهندس التنفيذ', 'Save & Assign Complaint')}</button>
+            <button type="submit" class="marine-btn w-full py-2.5 rounded-xl font-bold cursor-pointer shadow">✓ ${L('حفظ وتحديث حالة الشكوى', 'Save & Update Status')}</button>
           </form>
-        `
-        );
-
-        document.getElementById('cmpTypePreset').onchange = (e) => {
-          if (e.target.value) document.getElementById('cmpDamageInput').value = e.target.value;
-        };
-        const qtyEl = document.getElementById('cmpQty');
-        const rateEl = document.getElementById('cmpRate');
-        const valEl = document.getElementById('cmpValue');
-        if (qtyEl && rateEl && valEl) {
-          const calc = () => {
-            const q = parseFloat(qtyEl.value) || 0, r = parseFloat(rateEl.value) || 0;
-            if (q && r) valEl.value = (q * r).toFixed(2);
-          };
-          qtyEl.oninput = rateEl.oninput = calc;
-        }
-        document.getElementById('btnUpRefShot').onclick = () => pickImageDataUrl((u) => {
-          state.refScreenshot = u;
-          document.getElementById('prevRefShot').innerHTML = `<img src="${u}" class="w-full h-20 object-cover rounded-lg"/>`;
+        `);
+        document.getElementById('btnCcAfter').onclick = () => pickImageDataUrl((u) => {
+          afterPhoto = u;
+          document.getElementById('ccAfterPrev').innerHTML = `<img src="${u}" class="w-full max-h-44 object-cover rounded-xl border border-emerald-400"/>`;
         });
-        document.getElementById('btnUpBefore').onclick = () => pickImageDataUrl((u) => {
-          state.beforePhoto = u;
-          document.getElementById('prevBefore').innerHTML = `<img src="${u}" class="w-full h-20 object-cover rounded-lg"/>`;
-        });
-        document.getElementById('btnUpAfter').onclick = () => pickImageDataUrl((u) => {
-          state.afterPhoto = u;
-          document.getElementById('prevAfter').innerHTML = `<img src="${u}" class="w-full h-20 object-cover rounded-lg"/>`;
-        });
-        document.getElementById('btnUpVideo').onclick = () => {
+        document.getElementById('btnCcVideo').onclick = () => {
           const vi = document.getElementById('videoAttachInput');
           vi.onchange = (e) => {
             const f = e.target.files?.[0];
             if (!f) return;
-            state.videoName = f.name;
+            videoName = f.name;
             if (f.size <= 3.5 * 1024 * 1024) {
               const r = new FileReader();
-              r.onload = () => { state.videoDataUrl = r.result; toast(L('تم إرفاق الفيديو', 'Video attached')); };
+              r.onload = () => { videoDataUrl = r.result; toast(L('تم إرفاق الفيديو', 'Video attached')); };
               r.readAsDataURL(f);
             } else {
-              state.videoDataUrl = '';
-              toast(L('الفيديو كبير — تم حفظ اسمه، يُفضّل وضع رابط Drive/WhatsApp', 'Video is large — name saved, add Drive/WhatsApp link'), 'warning');
+              videoDataUrl = '';
+              toast(L('الفيديو كبير — تم حفظ اسمه، ضع رابط Drive/WhatsApp', 'Video is large — add Drive/WhatsApp link'), 'warning');
             }
-            document.getElementById('cmpVideoLbl').textContent = f.name;
+            document.getElementById('ccVideoLbl').textContent = f.name;
             e.target.value = '';
           };
           vi.click();
         };
-        document.getElementById('btnUpJmsPdf').onclick = () => {
-          ui.pendingPdfCb = (f) => {
-            const r = new FileReader();
-            r.onload = () => {
-              state.jmsPdfName = f.name;
-              state.jmsPdfDataUrl = r.result;
-              document.getElementById('cmpPdfLbl').textContent = f.name;
-              toast(L('تم إرفاق ملف JMS PDF', 'JMS PDF attached'));
-            };
-            r.readAsDataURL(f);
-          };
-          document.getElementById('pdfAttachInput').click();
-        };
-
-        document.getElementById('cmpForm').onsubmit = (e) => {
+        document.getElementById('closeCmpForm').onsubmit = (e) => {
           e.preventDefault();
           const fd = new FormData(e.target);
-          state.refNo = String(fd.get('refNo') || '').trim();
-          state.source = String(fd.get('source') || 'user');
-          state.damageType = String(fd.get('damageType') || '').trim();
-          state.location = String(fd.get('location') || '').trim();
-          state.assignedTo = String(fd.get('assignedTo') || '').trim();
-          state.description = String(fd.get('description') || '').trim();
-          state.measurementsText = String(fd.get('measurementsText') || '').trim();
-          state.qty = fd.get('qty') ? parseFloat(fd.get('qty')) : '';
-          state.unit = String(fd.get('unit') || 'm²').trim();
-          if (isAdmin()) {
-            state.unitRate = fd.get('unitRate') ? parseFloat(fd.get('unitRate')) : '';
-            state.workValue = parseFloat(fd.get('workValue')) || 0;
-          }
-          state.videoLink = String(fd.get('videoLink') || '').trim();
-          state.status = String(fd.get('status') || 'assigned');
-
-          if (isEdit) {
-            const idx = p.complaints.findIndex(x => x.id === existing.id);
-            if (idx >= 0) p.complaints[idx] = state;
-            notify('complaint', L(`تحديث شكوى — ${p.name}`, `Complaint Updated — ${p.name}`), L(`قام ${session.fullName} بتحديث الشكوى ${state.refNo}.`, `${session.fullName} updated complaint ${state.refNo}.`), 'complaints', p.id);
-          } else {
-            p.complaints.unshift(state);
-            notify('complaint', L(`شكوى جديدة — ${p.name}`, `New Complaint — ${p.name}`), L(`شكوى ${state.refNo} (${state.damageType}) — ${state.location}.`, `Complaint ${state.refNo} (${state.damageType}) — ${state.location}.`), 'complaints', p.id);
+          item.afterPhoto = afterPhoto;
+          item.videoName = videoName;
+          item.videoDataUrl = videoDataUrl;
+          item.videoLink = String(fd.get('videoLink') || '').trim();
+          const newStatus = String(fd.get('status') || 'closed');
+          item.status = newStatus;
+          if (newStatus === 'closed') {
+            item.closedBy = session.fullName;
+            item.closedAt = today();
+            notify('complaint', L(`تم غلق الشكوى — ${item.code}`, `Complaint Closed — ${item.code}`), L(`قام ${session.fullName} بإغلاق الشكوى «${item.type}» (${item.location}).`, `${session.fullName} closed complaint "${item.type}" (${item.location}).`), 'complaints');
           }
           saveDB(); closeModal(); renderAll();
-          toast(isEdit ? L('تم تحديث الشكوى وJMS', 'Complaint & JMS updated') : L('تم تسجيل الشكوى وإرسالها', 'Complaint logged & assigned'));
+          toast(newStatus === 'closed' ? L('تم غلق الشكوى وإشعار الإدارة', 'Complaint closed & Management notified') : L('تم حفظ التحديث', 'Complaint updated'));
         };
       }
 
-      function renderComplaintsScreen(main, p) {
-        if (!Array.isArray(p.complaints)) p.complaints = [];
-        const rows = p.complaints;
-        const totalVal = rows.reduce((a, x) => a + Number(x.workValue || 0), 0);
-        const approvedCount = rows.filter(x => x.status === 'approved').length;
-        const pendingConsCount = rows.filter(x => x.status === 'pending_consultant').length;
-        const openCount = rows.filter(x => x.status === 'assigned' || x.status === 'in_progress' || x.status === 'rejected').length;
+      function renderComplaintsScreen(main) {
+        const all = ensureGlobalComplaints();
+        if (!ui.cmpTab) ui.cmpTab = 'open';
+        const openRows = all.filter(c => c.status !== 'closed');
+        const closedRows = all.filter(c => c.status === 'closed');
+        const visibleRows = ui.cmpTab === 'open' ? openRows : (ui.cmpTab === 'closed' ? closedRows : all);
+        const tabLabel = ui.cmpTab === 'open' ? L('الشكاوي المفتوحة', 'Open') : (ui.cmpTab === 'closed' ? L('الشكاوي المغلقة', 'Closed') : L('كل الشكاوي', 'All'));
 
         main.innerHTML = `
-          ${backBar(L(`العودة لأيقونات ${p.name}`, `Back to ${p.name}`))}
+          ${backBar(L('العودة للشاشة الرئيسية', 'Back to Home'))}
           <div class="space-y-4">
             <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 class="text-base sm:text-lg font-bold">${L('شيت الشكاوي وجدول القياسات المشتركة (Complaints & JMS)', 'Complaints & Joint Measurement Sheet (JMS)')}</h2>
-                <p class="text-xs text-[var(--muted-foreground)]">${L('مرجع الشكوى (إيميل/واتساب) + صور قبل وبعد + فيديو القياس + ملف JMS/GMS + قيمة تنفيذ الأعمال + اعتماد الاستشاري', 'Complaint ref screenshot + Before/After photos + measurement video + JMS/GMS PDF + work value + consultant approval')}</p>
+                <h2 class="text-base sm:text-lg font-bold">${L('الشكاوي (منفصلة عن الجسور والأنفاق)', 'Complaints (Independent of Bridges & Tunnels)')}</h2>
+                <p class="text-xs text-[var(--muted-foreground)]">${isAdmin()
+                  ? L('أرسل الشكوى (النوع، الموقع، صورة قبل، الوصف) — وتُحفظ الشكاوي المغلقة مرتبة لتجميعها وطباعتها للاستشاري', 'Send complaints (Type, Location, Before photo, Description) — closed complaints are archived cleanly for Consultant sign-off')
+                  : L('افتح الشكاوي المفتوحة لإرفاق صورة بعد وفيديو القياس وتحديث الحالة إلى «تم غلق الشكوى»', 'Open pending complaints to attach After photo, measurement video, and mark Closed')}</p>
               </div>
               <div class="flex flex-wrap gap-2">
-                <button id="btnPrintCmpSheet" type="button" class="px-3.5 py-2 rounded-xl border border-[var(--border)] text-xs font-bold cursor-pointer hover:bg-[var(--background)]">🖨️ ${L('طباعة الشيت للاستشاري', 'Print for Consultant')}</button>
-                <button id="btnNewComplaint" type="button" class="marine-btn px-4 py-2 rounded-xl text-xs font-bold cursor-pointer">${L('+ تسجيل شكوى جديدة', '+ Log New Complaint')}</button>
+                ${isAdmin() ? `<button id="btnPrintCmpBatch" type="button" class="px-3.5 py-2 rounded-xl border border-[var(--border)] text-xs font-bold cursor-pointer hover:bg-[var(--background)]">🖨️ ${L('طباعة للاستشاري', 'Print for Consultant')}</button>` : ''}
+                ${isAdmin() ? `<button id="btnAddNewCmp" type="button" class="marine-btn px-4 py-2 rounded-xl text-xs font-bold cursor-pointer">${L('+ إرسال شكوى جديدة', '+ Send New Complaint')}</button>` : ''}
               </div>
             </div>
 
-            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center">
-              <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3"><div class="text-[11px] text-[var(--muted-foreground)]">${L('إجمالي الشكاوي', 'Total')}</div><div class="text-xl font-extrabold">${rows.length}</div></div>
-              <div class="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-xl p-3"><div class="text-[11px] text-blue-700">${L('مفتوحة / قيد التنفيذ', 'Open / In Progress')}</div><div class="text-xl font-extrabold text-blue-700">${openCount}</div></div>
-              <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-3"><div class="text-[11px] text-amber-700">${L('بانتظار الاستشاري', 'Pending Consultant')}</div><div class="text-xl font-extrabold text-amber-700">${pendingConsCount}</div></div>
-              <div class="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3"><div class="text-[11px] text-emerald-700">${L('معتمدة', 'Approved')}</div><div class="text-xl font-extrabold text-emerald-700">${approvedCount}</div></div>
-              <div class="bg-[var(--card)] border border-emerald-300 rounded-xl p-3 col-span-2 sm:col-span-1"><div class="text-[11px] text-emerald-700">${L('قيمة تنفيذ الأعمال', 'Total Work Value')}</div><div class="text-sm sm:text-base font-extrabold text-emerald-700 tabular-nums">${money(totalVal)}</div></div>
+            <!-- Organized Tabs -->
+            <div class="flex flex-wrap gap-2 text-xs font-bold">
+              <button type="button" data-cmptab="open" class="px-4 py-2 rounded-xl border cursor-pointer ${ui.cmpTab === 'open' ? 'marine-btn border-transparent' : 'bg-[var(--card)] border-[var(--border)]'}">
+                ${L('مفتوحة', 'Open')} (${openRows.length})
+              </button>
+              <button type="button" data-cmptab="closed" class="px-4 py-2 rounded-xl border cursor-pointer ${ui.cmpTab === 'closed' ? 'bg-emerald-600 text-white border-transparent' : 'bg-[var(--card)] border-[var(--border)]'}">
+                ✓ ${L('تم غلقها (جاهزة للاستشاري)', 'Closed (Ready for Consultant)')} (${closedRows.length})
+              </button>
+              <button type="button" data-cmptab="all" class="px-4 py-2 rounded-xl border cursor-pointer ${ui.cmpTab === 'all' ? 'marine-btn border-transparent' : 'bg-[var(--card)] border-[var(--border)]'}">
+                ${L('الكل', 'All')} (${all.length})
+              </button>
             </div>
 
+            <!-- Clean Organized Table -->
             <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden shadow-sm">
               <div class="overflow-x-auto">
                 <table class="w-full text-xs">
                   <thead class="bg-[#0f296b] text-white">
                     <tr>
                       <th class="p-2.5 text-center w-9">#</th>
-                      <th class="p-2.5 text-start whitespace-nowrap">${L('المرجع', 'Ref.')}</th>
-                      <th class="p-2.5 text-center whitespace-nowrap">${L('المصدر', 'Source')}</th>
-                      <th class="p-2.5 text-start min-w-[150px]">${L('نوع الشكوى / الضرر', 'Complaint / Damage')}</th>
-                      <th class="p-2.5 text-start whitespace-nowrap">${L('الموقع', 'Location')}</th>
-                      <th class="p-2.5 text-center whitespace-nowrap">${L('سكرين المرجع', 'Ref. Shot')}</th>
+                      <th class="p-2.5 text-start whitespace-nowrap">${L('الكود', 'ID')}</th>
+                      <th class="p-2.5 text-start whitespace-nowrap">${L('التاريخ', 'Date')}</th>
+                      <th class="p-2.5 text-start min-w-[140px]">${L('نوع الشكوى', 'Complaint Type')}</th>
+                      <th class="p-2.5 text-start min-w-[120px]">${L('الموقع', 'Location')}</th>
+                      <th class="p-2.5 text-start min-w-[160px]">${L('الوصف', 'Description')}</th>
                       <th class="p-2.5 text-center whitespace-nowrap">${L('قبل', 'Before')}</th>
                       <th class="p-2.5 text-center whitespace-nowrap">${L('بعد', 'After')}</th>
-                      <th class="p-2.5 text-start min-w-[140px]">${L('القياسات / الفيديو', 'Measurements / Video')}</th>
-                      <th class="p-2.5 text-center whitespace-nowrap">JMS/GMS</th>
-                      <th class="p-2.5 text-end whitespace-nowrap">${L('قيمة الأعمال', 'Work Value')}</th>
+                      <th class="p-2.5 text-center whitespace-nowrap">${L('فيديو القياس', 'Video')}</th>
                       <th class="p-2.5 text-center whitespace-nowrap">${L('الحالة', 'Status')}</th>
                       <th class="p-2.5 text-center whitespace-nowrap">${L('إجراء', 'Action')}</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-[var(--border)]">
-                    ${rows.map((c, i) => {
-                      const src = getComplaintSourceMeta(c.source);
-                      const st = getComplaintStatusMeta(c.status);
-                      return `
-                        <tr class="row-hover">
-                          <td class="p-2 text-center font-bold">${i + 1}</td>
-                          <td class="p-2 font-mono font-bold text-[#2563eb] whitespace-nowrap">${esc(c.refNo)}<div class="text-[10px] text-[var(--muted-foreground)] font-sans">${esc(c.date)}</div></td>
-                          <td class="p-2 text-center whitespace-nowrap"><span class="px-2 py-0.5 rounded-full font-bold text-[10px] ${src.cls}">${esc(src.label)}</span></td>
-                          <td class="p-2 font-bold">${esc(c.damageType)}${c.assignedTo ? `<div class="text-[10px] font-normal text-[var(--muted-foreground)]">👷 ${esc(c.assignedTo)}</div>` : ''}</td>
-                          <td class="p-2 whitespace-nowrap">${esc(c.location || '-')}</td>
-                          <td class="p-2 text-center">${c.refScreenshot ? `<img src="${c.refScreenshot}" data-zoom="${c.refScreenshot}" class="w-11 h-9 object-cover rounded border border-[var(--border)] mx-auto cursor-pointer"/>` : '—'}</td>
-                          <td class="p-2 text-center">${c.beforePhoto ? `<img src="${c.beforePhoto}" data-zoom="${c.beforePhoto}" class="w-11 h-9 object-cover rounded border border-amber-300 mx-auto cursor-pointer"/>` : '—'}</td>
-                          <td class="p-2 text-center">${c.afterPhoto ? `<img src="${c.afterPhoto}" data-zoom="${c.afterPhoto}" class="w-11 h-9 object-cover rounded border border-emerald-400 mx-auto cursor-pointer"/>` : '—'}</td>
-                          <td class="p-2">
-                            <div>${esc(c.measurementsText || '—')}</div>
-                            ${c.qty ? `<div class="font-bold text-[#2563eb]">${c.qty} ${esc(c.unit || '')}</div>` : ''}
-                            ${c.videoDataUrl ? `<button type="button" data-play-vid="${esc(c.id)}" class="mt-1 text-[10px] font-bold text-[#2563eb] underline cursor-pointer">🎥 ${L('تشغيل الفيديو', 'Play Video')}</button>` : (c.videoLink ? `<a href="${esc(c.videoLink)}" target="_blank" rel="noopener" class="mt-1 inline-block text-[10px] font-bold text-[#2563eb] underline">🎥 ${L('رابط الفيديو', 'Video Link')}</a>` : '')}
-                          </td>
-                          <td class="p-2 text-center whitespace-nowrap">
-                            ${c.jmsPdfDataUrl ? `<button type="button" data-open-jms="${esc(c.id)}" class="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 font-bold text-[10px] cursor-pointer">📄 PDF</button>` : '—'}
-                          </td>
-                          <td class="p-2 text-end font-extrabold text-emerald-700 tabular-nums whitespace-nowrap">${money(c.workValue || 0)}</td>
-                          <td class="p-2 text-center whitespace-nowrap"><span class="px-2 py-0.5 rounded-full font-bold text-[10px] ${st.cls}">${st.label}</span></td>
-                          <td class="p-2 text-center whitespace-nowrap">
-                            <div class="flex items-center justify-center gap-1">
-                              <button type="button" data-edit-cmp="${esc(c.id)}" class="px-2.5 py-1 rounded-lg marine-btn text-[11px] font-bold cursor-pointer">${L('تحديث', 'Edit')}</button>
-                              ${isAdmin() ? `<button type="button" data-del-cmp="${esc(c.id)}" class="px-2 py-1 rounded-lg text-red-600 hover:bg-red-50 font-bold cursor-pointer">✕</button>` : ''}
-                            </div>
-                          </td>
-                        </tr>`;
-                    }).join('') || `<tr><td colspan="13" class="p-8 text-center text-[var(--muted-foreground)]">${L('لا توجد شكاوي مسجلة بعد. اضغط «+ تسجيل شكوى جديدة» للبدء.', 'No complaints logged yet. Click "+ Log New Complaint" to start.')}</td></tr>`}
+                    ${visibleRows.map((c, i) => `
+                      <tr class="row-hover ${c.status === 'closed' ? 'bg-emerald-50/30 dark:bg-emerald-950/10' : ''}">
+                        <td class="p-2 text-center font-bold">${i + 1}</td>
+                        <td class="p-2 font-mono font-bold text-[#2563eb] whitespace-nowrap">${esc(c.code)}</td>
+                        <td class="p-2 font-mono whitespace-nowrap">${esc(c.date)}</td>
+                        <td class="p-2 font-bold">${esc(c.type)}</td>
+                        <td class="p-2">📍 ${esc(c.location || '—')}</td>
+                        <td class="p-2 text-[var(--muted-foreground)]">${esc(c.description || '—')}</td>
+                        <td class="p-2 text-center">${c.beforePhoto ? `<img src="${c.beforePhoto}" data-zoom="${c.beforePhoto}" class="w-12 h-9 object-cover rounded border border-amber-300 mx-auto cursor-pointer"/>` : '—'}</td>
+                        <td class="p-2 text-center">${c.afterPhoto ? `<img src="${c.afterPhoto}" data-zoom="${c.afterPhoto}" class="w-12 h-9 object-cover rounded border border-emerald-400 mx-auto cursor-pointer"/>` : '—'}</td>
+                        <td class="p-2 text-center whitespace-nowrap">
+                          ${c.videoDataUrl ? `<button type="button" data-play-vid="${esc(c.id)}" class="text-[#2563eb] font-bold underline cursor-pointer">🎥 ${L('تشغيل', 'Play')}</button>` : (c.videoLink ? `<a href="${esc(c.videoLink)}" target="_blank" rel="noopener" class="text-[#2563eb] font-bold underline">🎥 ${L('رابط', 'Link')}</a>` : '—')}
+                        </td>
+                        <td class="p-2 text-center whitespace-nowrap">
+                          <span class="px-2 py-0.5 rounded-full font-bold text-[11px] ${c.status === 'closed' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                            ${c.status === 'closed' ? L('تم غلق الشكوى', 'Closed') : L('مفتوحة', 'Open')}
+                          </span>
+                          ${c.closedBy ? `<div class="text-[10px] text-[var(--muted-foreground)] mt-0.5">${esc(c.closedBy)}</div>` : ''}
+                        </td>
+                        <td class="p-2 text-center whitespace-nowrap">
+                          <div class="flex items-center justify-center gap-1">
+                            <button type="button" data-close-cmp="${esc(c.id)}" class="px-2.5 py-1 rounded-lg ${c.status === 'closed' ? 'border border-[var(--border)]' : 'marine-btn'} text-[11px] font-bold cursor-pointer">
+                              ${c.status === 'closed' ? L('عرض/تعديل', 'View/Edit') : L('إغلاق الشكوى', 'Close')}
+                            </button>
+                            ${isAdmin() ? `<button type="button" data-del-cmp="${esc(c.id)}" class="px-2 py-1 rounded-lg text-red-600 hover:bg-red-50 font-bold cursor-pointer">✕</button>` : ''}
+                          </div>
+                        </td>
+                      </tr>`).join('') || `<tr><td colspan="11" class="p-8 text-center text-[var(--muted-foreground)]">${L('لا توجد شكاوي في هذا القسم حالياً.', 'No complaints in this tab.')}</td></tr>`}
                   </tbody>
                 </table>
               </div>
@@ -2068,26 +2008,23 @@
           </div>
         `;
 
-        document.getElementById('btnBackHub').onclick = () => { ui.screen = 'hub'; renderAll(); };
-        document.getElementById('btnNewComplaint').onclick = () => openComplaintModal(p, null);
-        document.getElementById('btnPrintCmpSheet').onclick = () => printComplaintsJmsSheet(p, rows);
-        main.querySelectorAll('[data-edit-cmp]').forEach(b => b.onclick = () => {
-          const item = p.complaints.find(x => x.id === b.dataset.editCmp);
-          if (item) openComplaintModal(p, item);
+        document.getElementById('btnBackHub').onclick = () => { ui.screen = 'projects'; renderAll(); };
+        main.querySelectorAll('[data-cmptab]').forEach(b => b.onclick = () => { ui.cmpTab = b.dataset.cmptab; renderAll(); });
+        const bNew = document.getElementById('btnAddNewCmp'); if (bNew) bNew.onclick = openNewComplaintModal;
+        const bPrn = document.getElementById('btnPrintCmpBatch'); if (bPrn) bPrn.onclick = () => printComplaintsBatch(visibleRows, tabLabel);
+        main.querySelectorAll('[data-close-cmp]').forEach(b => b.onclick = () => {
+          const item = all.find(x => x.id === b.dataset.closeCmp);
+          if (item) openCloseComplaintModal(item);
         });
         main.querySelectorAll('[data-del-cmp]').forEach(b => b.onclick = () => {
           if (!confirm(L('هل تريد حذف هذه الشكوى؟', 'Delete this complaint?'))) return;
-          p.complaints = p.complaints.filter(x => x.id !== b.dataset.delCmp);
+          db.complaints = db.complaints.filter(x => x.id !== b.dataset.delCmp);
           saveDB(); renderAll(); toast(L('تم حذف الشكوى', 'Complaint deleted'));
         });
         main.querySelectorAll('[data-zoom]').forEach(img => img.onclick = () => openModal(L('عرض الصورة', 'View Photo'), `<img src="${img.dataset.zoom}" class="w-full rounded-xl"/>`));
         main.querySelectorAll('[data-play-vid]').forEach(btn => btn.onclick = () => {
-          const item = p.complaints.find(x => x.id === btn.dataset.playVid);
-          if (item?.videoDataUrl) openModal(L(`فيديو توثيق القياسات — ${item.refNo}`, `Measurement Video — ${item.refNo}`), `<video src="${item.videoDataUrl}" controls autoplay class="w-full rounded-xl max-h-[70vh]"></video>`);
-        });
-        main.querySelectorAll('[data-open-jms]').forEach(btn => btn.onclick = () => {
-          const item = p.complaints.find(x => x.id === btn.dataset.openJms);
-          if (item?.jmsPdfDataUrl) openPdfFile(`jms-${item.id}`, { docUrl: item.jmsPdfDataUrl, fileName: item.jmsPdfName || 'JMS.pdf' });
+          const item = all.find(x => x.id === btn.dataset.playVid);
+          if (item?.videoDataUrl) openModal(L(`فيديو القياس — ${item.code}`, `Measurement Video — ${item.code}`), `<video src="${item.videoDataUrl}" controls autoplay class="w-full rounded-xl max-h-[70vh]"></video>`);
         });
       }
 
