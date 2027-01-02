@@ -196,15 +196,6 @@
           <button id="btnOpenRequestAccess" type="button" class="font-semibold text-[#2563eb] hover:underline cursor-pointer">طلب حساب وإذن دخول لأول مرة</button>
         </div>
 
-        <div class="rounded-xl p-3 surface-subtle border border-[var(--border)] text-xs text-[var(--muted-foreground)] space-y-1">
-          <div id="lblDemoAccounts" class="font-semibold text-[var(--foreground)]">حسابات التجربة:</div>
-          <div class="flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
-            <span><strong>Management:</strong> <code>ayman</code> / <code>admin123</code></span>
-            <span><strong>User:</strong> <code>ahmed</code> / <code>1234</code></span>
-            <span><strong>Pending:</strong> <code>mahmoud</code> / <code>5678</code></span>
-          </div>
-        </div>
-
         <button id="btnDownloadAppLogin" type="button" class="w-full py-2.5 rounded-xl border border-[#2563eb] text-[#2563eb] bg-[var(--background)] hover:bg-[color-mix(in_srgb,#2563eb_7%,transparent)] text-xs sm:text-sm font-bold transition cursor-pointer flex items-center justify-center gap-2">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span id="lblDownloadAppLogin">تحميل التطبيق (Marine_Project_Management.html)</span>
@@ -611,7 +602,6 @@
           btnLoginSubmit: 'btnLogin',
           lblNewUser: 'newUser',
           btnOpenRequestAccess: 'reqAccess',
-          lblDemoAccounts: 'demoAcc',
           lblNotifHeader: 'notifHeader',
           btnMarkAllRead: 'markRead'
         };
@@ -3313,21 +3303,148 @@
       // ============================================================
       // ICON 7: EQUIPMENT USED (EXTERNAL vs COMPANY INTERNAL) + REQUEST
       // ============================================================
+      function printEquipVerifyReport(rows, plateQ, fromD, toD, scopeLabel) {
+        const logoSrc = document.querySelector('header img[alt="EGIS Logo"]')?.src || '';
+        const dir = appLang === 'en' ? 'ltr' : 'rtl';
+        const totalDays = rows.reduce((a, x) => a + Number(x.days || 0), 0);
+        const totalCost = rows.reduce((a, x) => a + Number(x.totalCost || 0), 0);
+        const box = document.getElementById('printReportContainer');
+        box.innerHTML = `
+          <div dir="${dir}" style="font-family:'Cairo','Inter',sans-serif; color:#0f172a;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:3px solid #0f296b; padding-bottom:10px; margin-bottom:14px;">
+              <div style="display:flex; align-items:center; gap:10px;">
+                ${logoSrc ? `<span style="display:inline-flex; align-items:center; background:#0f296b; padding:4px 8px; border-radius:6px; -webkit-print-color-adjust:exact; print-color-adjust:exact;"><img src="${logoSrc}" alt="EGIS" style="height:24px; width:auto; display:block;"/></span>` : ''}
+                <div>
+                  <div style="font-size:18px; font-weight:800; color:#0f296b;">MPM — Marine project management</div>
+                  <div style="font-size:12px; font-weight:700; color:#1d4ed8;">${L('تقرير التحقق من فواتير وتايم شيت المعدات', 'Equipment Invoice & Timesheet Verification Report')}</div>
+                </div>
+              </div>
+              <div style="font-size:11px; color:#334155; text-align:${dir === 'rtl' ? 'left' : 'right'};">
+                <div><strong>${L('النطاق:', 'Scope:')}</strong> ${esc(scopeLabel)}</div>
+                <div><strong>${L('رقم اللوحة:', 'Plate No.:')}</strong> <span style="font-family:monospace;">${esc(plateQ || L('الكل', 'All'))}</span></div>
+                <div><strong>${L('الفترة:', 'Period:')}</strong> ${esc(fromD || '—')} → ${esc(toD || '—')}</div>
+              </div>
+            </div>
+            <table class="print-table">
+              <thead>
+                <tr>
+                  <th style="width:26px;text-align:center;">#</th>
+                  <th>${L('التاريخ', 'Date')}</th>
+                  <th>${L('المشروع', 'Site')}</th>
+                  <th>${L('المعدة', 'Equipment')}</th>
+                  <th>${L('رقم اللوحة', 'Car Plate No.')}</th>
+                  <th>${L('الملكية', 'Ownership')}</th>
+                  <th style="text-align:center;">${L('الأيام', 'Days')}</th>
+                  <th>${L('المهندس', 'Engineer')}</th>
+                  ${isAdmin() ? `<th style="text-align:center;">${L('التكلفة', 'Cost')}</th>` : ''}
+                </tr>
+              </thead>
+              <tbody>
+                ${rows.map((e, i) => `
+                  <tr>
+                    <td style="text-align:center;">${i + 1}</td>
+                    <td style="font-family:monospace;white-space:nowrap;">${esc(e.date)}</td>
+                    <td>${esc(e.projectName || '')}</td>
+                    <td style="font-weight:700;">${esc(e.equipName)}</td>
+                    <td style="font-family:monospace;font-weight:700;">${esc(e.plateNumber || '—')}</td>
+                    <td>${e.ownership === 'company' ? L('ملك الشركة', 'Company') : L('إيجار خارجي', 'External')}</td>
+                    <td style="text-align:center;">${e.days}</td>
+                    <td>${esc(e.engineerName || '')}</td>
+                    ${isAdmin() ? `<td style="text-align:center;font-weight:700;">${money(e.totalCost)}</td>` : ''}
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+            <div style="margin-top:12px; padding:10px; border:1px solid #93c5fd; background:#eff6ff; border-radius:8px; font-size:12px; display:flex; justify-content:space-between;">
+              <span><strong>${L('إجمالي السجلات:', 'Matches:')}</strong> ${rows.length} | <strong>${L('إجمالي الأيام:', 'Total Days:')}</strong> ${totalDays}</span>
+              ${isAdmin() ? `<span><strong>${L('إجمالي التكلفة:', 'Total Cost:')}</strong> ${money(totalCost)}</span>` : ''}
+            </div>
+          </div>
+        `;
+        document.body.classList.add('printing-report');
+        setTimeout(() => { window.print(); setTimeout(() => document.body.classList.remove('printing-report'), 500); }, 120);
+      }
+
       function renderEquipmentScreen(main, p) {
-        const totalEq = p.equipmentLogs.reduce((a, x) => a + Number(x.totalCost || 0), 0);
+        if (typeof ui.eqPlateQuery !== 'string') ui.eqPlateQuery = '';
+        if (typeof ui.eqFromDate !== 'string') ui.eqFromDate = '';
+        if (typeof ui.eqToDate !== 'string') ui.eqToDate = '';
+        if (!ui.eqScope) ui.eqScope = 'project';
+
+        const sourceLogs = (isAdmin() && ui.eqScope === 'all')
+          ? getVisibleProjects().flatMap(pr => (pr.equipmentLogs || []).map(e => ({ ...e, projectName: pr.name, projectCode: pr.code || '' })))
+          : (p.equipmentLogs || []).map(e => ({ ...e, projectName: p.name, projectCode: p.code || '' }));
+
+        const normQ = normalizePlate(ui.eqPlateQuery);
+        const hasFilter = !!(normQ || ui.eqFromDate || ui.eqToDate);
+        const filteredLogs = sourceLogs.filter(e => {
+          if (normQ) {
+            const pNorm = normalizePlate(e.plateNumber || '');
+            const nNorm = normalizePlate(e.equipName || '');
+            if (!pNorm.includes(normQ) && !nNorm.includes(normQ)) return false;
+          }
+          if (ui.eqFromDate && e.date < ui.eqFromDate) return false;
+          if (ui.eqToDate && e.date > ui.eqToDate) return false;
+          return true;
+        });
+
+        const totalEq = filteredLogs.reduce((a, x) => a + Number(x.totalCost || 0), 0);
+        const totalDays = filteredLogs.reduce((a, x) => a + Number(x.days || 0), 0);
+        const scopeLabel = (isAdmin() && ui.eqScope === 'all') ? L('كل المواقع', 'All Sites') : p.name;
+
         main.innerHTML = `
           ${backBar(L(`العودة لأيقونات ${p.name}`, `Back to ${p.name}`))}
           <div class="space-y-4">
             <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-2">
-              <div><h2 class="text-base sm:text-lg font-bold">${L('المعدات المستخدمة وطلب معدة', 'Equipment Used & Request')}</h2><p class="text-xs text-[var(--muted-foreground)]">${L('تحديد إيجار خارجي أو ملك الشركة (إيجار داخلي أقل) مع صورة بالوقت والتاريخ', 'External rental vs company owned (internal rate) with timestamped photo')}</p></div>
+              <div>
+                <h2 class="text-base sm:text-lg font-bold">${L('المعدات المستخدمة وطلب معدة', 'Equipment Used & Request')}</h2>
+                <p class="text-xs text-[var(--muted-foreground)]">${L('رقم اللوحة (Car Plate Number) إلزامي عند التسجيل لتسهيل مطابقة الفواتير والتايم شيت', 'Car Plate Number is required when logging to verify monthly invoices & timesheets')}</p>
+              </div>
               <div class="flex flex-wrap gap-2">
                 <button id="btnRequestEquip" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold badge-warning cursor-pointer">${L('+ طلب معدة جديدة للموقع', '+ Request Equipment')}</button>
                 <button id="btnLogEquip" type="button" class="marine-btn px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer">${L('+ تسجيل معدة مستخدمة', '+ Log Equipment')}</button>
               </div>
             </div>
-            ${isAdmin() ? `<div class="rounded-xl p-3 badge-marine text-xs sm:text-sm font-bold">${L('إجمالي تكلفة المعدات اليومية:', 'Total Equipment Cost:')} ${money(totalEq)}</div>` : ''}
+
+            <!-- Invoice & Timesheet Verification Panel -->
+            <div class="bg-[var(--card)] border-2 border-blue-200 dark:border-blue-900 rounded-2xl p-4 space-y-3 shadow-sm">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="font-bold text-xs sm:text-sm text-[#0f296b] dark:text-blue-300">🔍 ${L('التحقق من الفواتير والتايم شيت (باللوحة والتاريخ)', 'Invoice & Timesheet Verification (Plate & Date)')}</div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${isAdmin() ? `
+                    <button id="btnEqScopeProj" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${ui.eqScope === 'project' ? 'marine-btn border-transparent' : 'border-[var(--border)]'}">${L('هذا المشروع', 'This Site')}</button>
+                    <button id="btnEqScopeAll" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${ui.eqScope === 'all' ? 'marine-btn border-transparent' : 'border-[var(--border)]'}">${L('كل المواقع', 'All Sites')}</button>
+                  ` : ''}
+                  <button id="btnPrintEqVerify" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-[var(--border)] cursor-pointer hover:bg-[var(--background)]">🖨️ ${L('طباعة', 'Print')}</button>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+                <input id="eqVerifyPlate" dir="ltr" value="${esc(ui.eqPlateQuery)}" placeholder="${L('رقم اللوحة (مثال: DXB-A-48219)', 'Car Plate No. (e.g. DXB-A-48219)')}" class="px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] font-mono font-bold uppercase"/>
+                <input id="eqVerifyFrom" type="date" value="${esc(ui.eqFromDate)}" title="${L('من تاريخ', 'From Date')}" class="px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] font-mono"/>
+                <input id="eqVerifyTo" type="date" value="${esc(ui.eqToDate)}" title="${L('إلى تاريخ', 'To Date')}" class="px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] font-mono"/>
+                <div class="flex gap-1.5">
+                  <button id="btnEqVerifyApply" type="button" class="flex-1 marine-btn rounded-xl font-bold py-2 cursor-pointer">${L('تحقق الآن', 'Verify')}</button>
+                  ${hasFilter ? `<button id="btnEqVerifyClear" type="button" class="px-3 rounded-xl border border-[var(--border)] font-bold py-2 cursor-pointer">${L('مسح', 'Clear')}</button>` : ''}
+                </div>
+              </div>
+
+              ${hasFilter ? (
+                filteredLogs.length ? `
+                  <div class="rounded-xl p-3 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
+                    <span>✓ ${L(`مسجّلة! تم العثور على ${filteredLogs.length} سجل مطابق (${totalDays} يوم عمل)`, `VERIFIED! Found ${filteredLogs.length} matching record(s) (${totalDays} day(s))`)}</span>
+                    ${isAdmin() ? `<span class="tabular-nums">${L('الإجمالي:', 'Total:')} ${money(totalEq)}</span>` : ''}
+                  </div>
+                ` : `
+                  <div class="rounded-xl p-3 bg-red-50 dark:bg-red-950/30 border border-red-300 dark:border-red-800 text-red-800 dark:text-red-200 text-xs font-bold">
+                    ✗ ${L('غير مسجّلة! لا يوجد أي تسجيل مطابق لرقم اللوحة أو التاريخ المحدد.', 'NOT REGISTERED! No equipment log matches this plate number or date range.')}
+                  </div>
+                `
+              ) : ''}
+            </div>
+
+            ${isAdmin() ? `<div class="rounded-xl p-3 badge-marine text-xs sm:text-sm font-bold flex flex-wrap justify-between gap-2"><span>${L('إجمالي تكلفة المعدات المعروضة:', 'Total Displayed Equipment Cost:')} ${money(totalEq)}</span><span>${L('الأيام:', 'Days:')} ${totalDays}</span></div>` : ''}
+
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-              ${p.equipmentLogs.map(e => `
+              ${filteredLogs.map(e => `
                 <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex gap-3 items-start">
                   ${e.photoDataUrl ? `<img src="${e.photoDataUrl}" data-zoom="${e.photoDataUrl}" class="w-24 h-20 object-cover rounded-xl border border-[var(--border)] shrink-0 cursor-pointer" />` : `<div class="w-24 h-20 rounded-xl surface-subtle flex items-center justify-center text-[11px] text-[var(--muted-foreground)] shrink-0 text-center p-1">${L('بدون صورة', 'No Photo')}</div>`}
                   <div class="min-w-0 flex-1 space-y-1 text-xs">
@@ -3335,18 +3452,35 @@
                       <span class="font-bold text-sm">${esc(e.equipName)}</span>
                       <span class="${e.ownership === 'external' ? 'badge-warning' : 'badge-marine'} px-2 py-0.5 rounded-full text-[11px] font-bold">${e.ownership === 'external' ? L('إيجار خارجي', 'External Rental') : L('ملك الشركة (داخلي)', 'Company Owned')}</span>
                     </div>
-                    <div class="text-[var(--muted-foreground)]">${esc(e.date)} · ${e.days} ${L('يوم', 'day(s)')} · ${esc(e.engineerName)}</div>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span dir="ltr" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900 text-white font-mono font-extrabold text-[11px] tracking-wider">🚗 ${esc(e.plateNumber || L('بدون لوحة', 'NO PLATE'))}</span>
+                      ${(isAdmin() && ui.eqScope === 'all') ? `<span class="badge-neutral px-2 py-0.5 rounded-full text-[10px] font-bold">${esc(e.projectName)}</span>` : ''}
+                    </div>
+                    <div class="text-[var(--muted-foreground)] font-mono">${esc(e.date)} · ${e.days} ${L('يوم', 'day(s)')} · ${esc(e.engineerName)}</div>
                     ${e.photoTimestamp ? `<div class="text-[11px] text-[var(--success)] font-mono">${esc(e.photoTimestamp)}</div>` : ''}
                     ${isAdmin() ? `<div class="font-bold text-[#2563eb] tabular-nums">${L('التكلفة:', 'Cost:')} ${money(e.totalCost)} (${money(e.dailyCost)}/${L('يوم', 'day')})</div>` : ''}
                   </div>
                 </div>
-              `).join('') || `<div class="col-span-full bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 text-center text-xs text-[var(--muted-foreground)]">${L('لا توجد معدات مسجلة بعد.', 'No equipment logged yet.')}</div>`}
+              `).join('') || `<div class="col-span-full bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 text-center text-xs text-[var(--muted-foreground)]">${hasFilter ? L('لا توجد معدات مطابقة لبحث التحقق.', 'No equipment logs match your verification filter.') : L('لا توجد معدات مسجلة بعد.', 'No equipment logged yet.')}</div>`}
             </div>
           </div>
         `;
         document.getElementById('btnBackHub').onclick = () => { ui.screen = 'hub'; renderAll(); };
         document.getElementById('btnLogEquip').onclick = () => openLogEquipModal(p);
         document.getElementById('btnRequestEquip').onclick = () => openRequestEquipModal(p);
+        document.getElementById('btnPrintEqVerify').onclick = () => printEquipVerifyReport(filteredLogs, ui.eqPlateQuery, ui.eqFromDate, ui.eqToDate, scopeLabel);
+        const sp = document.getElementById('btnEqScopeProj'); if (sp) sp.onclick = () => { ui.eqScope = 'project'; renderAll(); };
+        const sa = document.getElementById('btnEqScopeAll'); if (sa) sa.onclick = () => { ui.eqScope = 'all'; renderAll(); };
+        const applyVerify = () => {
+          ui.eqPlateQuery = (document.getElementById('eqVerifyPlate').value || '').trim();
+          ui.eqFromDate = document.getElementById('eqVerifyFrom').value || '';
+          ui.eqToDate = document.getElementById('eqVerifyTo').value || '';
+          renderAll();
+        };
+        document.getElementById('btnEqVerifyApply').onclick = applyVerify;
+        document.getElementById('eqVerifyPlate').onkeydown = (e) => { if (e.key === 'Enter') applyVerify(); };
+        const clr = document.getElementById('btnEqVerifyClear');
+        if (clr) clr.onclick = () => { ui.eqPlateQuery = ''; ui.eqFromDate = ''; ui.eqToDate = ''; renderAll(); };
         main.querySelectorAll('[data-zoom]').forEach(img => img.onclick = () => openModal(L('صورة المعدة الموقعية', 'Equipment Site Photo'), `<img src="${img.dataset.zoom}" class="w-full rounded-xl" />`));
       }
 
@@ -3727,15 +3861,35 @@
         document.getElementById('cf').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); p.materialsCatalog.push({ id: `mat-${Date.now()}`, name: fd.get('name'), unit: fd.get('unit'), unitCost: parseFloat(fd.get('unitCost')) || 0, stockQty: 0 }); saveDB(); openCatalogModal(p); toast(L('تمت الإضافة', 'Item added')); };
       }
 
+      function normalizePlate(str) {
+        return String(str || '').toUpperCase().replace(/[^A-Z0-9\u0600-\u06FF]/g, '');
+      }
+
       function openLogEquipModal(p) {
         let photoUrl = '', photoStamp = '';
         openModal(L('تسجيل معدة مستخدمة بصورة موقعية', 'Log Equipment with Site Photo'), `
           <form id="eqf" class="space-y-3 text-xs sm:text-sm">
-            <input name="equipName" required placeholder="${L('اسم/نوع المعدة (مثال: Manlift 20m)', 'Equipment Name / Type (e.g. Manlift 20m)')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>
-            <select name="ownership" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]">
-              <option value="external">${L('إيجار خارجي (مورد خارج الشركة)', 'External Rental (outside supplier)')}</option>
-              <option value="company">${L('ملك الشركة (إيجار داخلي بتكلفة أقل)', 'Company Owned (internal lower rate)')}</option>
-            </select>
+            <div>
+              <label class="block text-[11px] font-bold text-[var(--muted-foreground)] mb-1">${L('اسم / نوع المعدة *', 'Equipment Name / Type *')}</label>
+              <input name="equipName" required placeholder="${L('مثال: Manlift 20m / Crane 50T / Tipper', 'e.g. Manlift 20m / Crane 50T / Tipper')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-red-600 mb-1">${L('رقم لوحة السيارة / المعدة (إلزامي) *', 'Car Plate Number (Required) *')}</label>
+              <input id="eqPlateInp" name="plateNumber" required dir="ltr" placeholder="${L('مثال: DXB-A-48219 / 12345', 'e.g. DXB-A-48219 / 12345')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border-2 border-[#2563eb] font-mono font-extrabold uppercase tracking-wider"/>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] font-bold text-[var(--muted-foreground)] mb-1">${L('تاريخ العمل *', 'Working Date *')}</label>
+                <input name="date" type="date" required value="${today()}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono"/>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-[var(--muted-foreground)] mb-1">${L('الملكية', 'Ownership')}</label>
+                <select name="ownership" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+                  <option value="external">${L('إيجار خارجي (مورد خارج الشركة)', 'External Rental (outside supplier)')}</option>
+                  <option value="company">${L('ملك الشركة (إيجار داخلي بتكلفة أقل)', 'Company Owned (internal lower rate)')}</option>
+                </select>
+              </div>
+            </div>
             <div class="grid grid-cols-2 gap-2">
               <input name="days" type="number" step="0.25" min="0.25" value="1" placeholder="${L('عدد الأيام', 'Days')}" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>
               ${isAdmin() ? `<input name="dailyCost" type="number" step="1" required placeholder="${L(`التكلفة اليومية (${esc(db.currency)})`, `Daily Cost (${esc(db.currency)})`)}" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>` : `<div class="px-3 py-2 rounded-lg surface-subtle text-xs text-[var(--muted-foreground)] flex items-center">${L('التكلفة تُحدد من الإدارة', 'Cost set by Management')}</div>`}
@@ -3746,18 +3900,36 @@
           </form>
         `);
         document.getElementById('btnSnapEq').onclick = () => {
-          ui.pendingCameraCb = (file) => stampPhotoFile(file, `${L('معدة موقعية', 'Site Equipment')} — ${p.name}`, session.fullName, (u, s) => {
+          const plate = (document.getElementById('eqPlateInp').value || '').trim().toUpperCase();
+          const label = `${L('معدة موقعية', 'Site Equipment')}${plate ? ` | Plate: ${plate}` : ''} — ${p.name}`;
+          ui.pendingCameraCb = (file) => stampPhotoFile(file, label, session.fullName, (u, s) => {
             photoUrl = u; photoStamp = s; document.getElementById('eqImg').src = u; document.getElementById('eqPrev').classList.remove('hidden');
           });
           document.getElementById('cameraStampInput').click();
         };
         document.getElementById('eqf').onsubmit = (e) => {
           e.preventDefault(); const fd = new FormData(e.target);
+          const plate = String(fd.get('plateNumber') || '').trim().toUpperCase();
+          if (!plate) {
+            document.getElementById('eqPlateInp').focus();
+            return toast(L('لا يمكن الحفظ بدون إدخال رقم لوحة المعدة (Car Plate Number)', 'Car Plate Number is required to save equipment'), 'error');
+          }
+          const logDate = String(fd.get('date') || today());
           const own = fd.get('ownership'), days = parseFloat(fd.get('days')) || 1;
           const daily = parseFloat(fd.get('dailyCost')) || (own === 'company' ? 220 : 850);
-          p.equipmentLogs.unshift({ id: `el-${Date.now()}`, date: today(), equipName: fd.get('equipName'), ownership: own, ownershipLabel: own === 'company' ? L('ملك الشركة (إيجار داخلي)', 'Company Owned (Internal)') : L('إيجار خارجي', 'External Rental'), days, dailyCost: daily, totalCost: days * daily, engineerName: session.fullName, photoDataUrl: photoUrl, photoTimestamp: photoStamp });
-          notify('eq', L(`تسجيل معدة — ${p.name}`, `Equipment Logged — ${p.name}`), L(`سجّل ${session.fullName} معدة «${fd.get('equipName')}».`, `${session.fullName} logged equipment "${fd.get('equipName')}".`), 'equipment', p.id);
-          saveDB(); closeModal(); renderAll(); toast(L('تم تسجيل المعدة', 'Equipment saved'));
+          p.equipmentLogs.unshift({
+            id: `el-${Date.now()}`,
+            date: logDate,
+            equipName: String(fd.get('equipName') || '').trim(),
+            plateNumber: plate,
+            ownership: own,
+            ownershipLabel: own === 'company' ? L('ملك الشركة (إيجار داخلي)', 'Company Owned (Internal)') : L('إيجار خارجي', 'External Rental'),
+            days, dailyCost: daily, totalCost: days * daily,
+            engineerName: session.fullName,
+            photoDataUrl: photoUrl, photoTimestamp: photoStamp
+          });
+          notify('eq', L(`تسجيل معدة — ${p.name}`, `Equipment Logged — ${p.name}`), L(`سجّل ${session.fullName} معدة «${fd.get('equipName')}» (${plate}) بتاريخ ${logDate}.`, `${session.fullName} logged "${fd.get('equipName')}" (${plate}) on ${logDate}.`), 'equipment', p.id);
+          saveDB(); closeModal(); renderAll(); toast(L(`تم تسجيل المعدة (${plate})`, `Equipment saved (${plate})`));
         };
       }
 
