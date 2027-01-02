@@ -1,0 +1,7 @@
+{
+  "version": "2027.01.02.1",
+  "releasedAt": "2027-01-02",
+  "mandatory": true,
+  "notesAr": "إضافة زر التحديث ونظام التحديث الإجباري، Store Stock، Equipment Invoice Verification مع قراءة الفاتورة (OCR)، والشات المسجّل.",
+  "notesEn": "Added Update button & mandatory update system, Store Stock, Equipment Invoice Verification with OCR scan, and Recorded Chat."
+}

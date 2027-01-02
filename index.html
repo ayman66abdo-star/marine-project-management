@@ -238,6 +238,13 @@
             <span id="chatBadge" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[11px] font-bold flex items-center justify-center tabular-nums">0</span>
           </button>
 
+          <!-- Check for Update button -->
+          <button id="btnCheckUpdateHeader" type="button" title="Update MPM" class="relative px-2.5 h-9 rounded-lg glass-pill text-xs font-bold flex items-center gap-1 cursor-pointer">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            <span class="hidden md:inline" id="lblUpdateBtnHeader">Update</span>
+            <span id="updateDot" class="hidden absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-white"></span>
+          </button>
+
           <!-- Notifications (Management) -->
           <div id="notifWrapper" class="hidden relative">
             <button id="btnNotifBell" type="button" title="Notifications" class="relative w-9 h-9 rounded-lg glass-pill flex items-center justify-center cursor-pointer">
@@ -281,6 +288,22 @@
         </button>
       </div>
       <div id="modalBody" class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- Mandatory Force Update Overlay (cannot be closed when mandatory) -->
+  <div id="forceUpdateOverlay" class="fixed inset-0 z-[9999] hidden items-center justify-center p-4" style="background: rgba(15,41,107,0.92); backdrop-filter: blur(6px);">
+    <div class="w-full max-w-md bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded-3xl shadow-2xl p-6 text-center space-y-4">
+      <div class="w-16 h-16 mx-auto rounded-2xl marine-gradient flex items-center justify-center text-white shadow-lg">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+      </div>
+      <div class="space-y-1">
+        <h3 id="fuTitle" class="text-lg font-extrabold text-[#0f296b] dark:text-blue-300">تحديث إجباري متوفر (MPM)</h3>
+        <div id="fuVersionTag" class="inline-block px-3 py-0.5 rounded-full badge-marine text-xs font-mono font-bold">v—</div>
+      </div>
+      <p id="fuNotes" class="text-xs sm:text-sm text-[var(--muted-foreground)] leading-relaxed"></p>
+      <div id="fuHint" class="text-[11px] text-emerald-700 font-semibold">جميع بياناتك المحفوظة ستبقى آمنة ولن تُحذف عند التحديث.</div>
+      <button id="btnForceUpdateNow" type="button" class="marine-btn w-full py-3 rounded-2xl text-sm font-extrabold cursor-pointer shadow-lg">🔄 تحديث الآن (Update Now)</button>
     </div>
   </div>
 
@@ -4811,10 +4834,92 @@ CREATE POLICY "allow_anon_rw" ON marine_pm_state
         };
       }
 
+      // ============================================================
+      // MANDATORY UPDATE ENGINE (No Reinstall Required — iOS/Android)
+      // ============================================================
+      const APP_VERSION = '2027.01.02.1';
+      let pendingRemoteVersion = null;
+
+      async function performHardAppUpdate(targetVer) {
+        const btn = document.getElementById('btnForceUpdateNow');
+        if (btn) { btn.disabled = true; btn.textContent = L('⏳ جارٍ تحديث التطبيق...', '⏳ Updating MPM...'); }
+        try {
+          if (window.caches && caches.keys) {
+            const keys = await caches.keys();
+            await Promise.all(keys.map(k => caches.delete(k)));
+          }
+          if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map(r => r.unregister()));
+          }
+        } catch (_) {}
+        const url = new URL(window.location.href);
+        url.searchParams.set('v', targetVer || String(Date.now()));
+        url.searchParams.set('t', String(Date.now()));
+        window.location.replace(url.toString());
+      }
+
+      function showForceUpdateOverlay(remote) {
+        pendingRemoteVersion = remote;
+        const dot = document.getElementById('updateDot');
+        if (dot) dot.classList.remove('hidden');
+        const ov = document.getElementById('forceUpdateOverlay');
+        if (!ov) return;
+        document.getElementById('fuTitle').textContent = L('تحديث إجباري متوفر (MPM)', 'Mandatory Update Required (MPM)');
+        document.getElementById('fuVersionTag').textContent = `${APP_VERSION} → ${remote.version}`;
+        document.getElementById('fuNotes').textContent = appLang === 'en'
+          ? (remote.notesEn || 'A new version of MPM is available. Please update now to continue.')
+          : (remote.notesAr || 'يتوفر إصدار جديد من تطبيق MPM. يرجى التحديث الآن للمتابعة.');
+        document.getElementById('fuHint').textContent = L('جميع بياناتك المحفوظة ستبقى آمنة ولن تُحذف عند التحديث.', 'All saved data stays safe and will not be deleted.');
+        const btn = document.getElementById('btnForceUpdateNow');
+        btn.disabled = false;
+        btn.textContent = L('🔄 تحديث الآن (Update Now)', '🔄 Update Now');
+        btn.onclick = () => performHardAppUpdate(remote.version);
+        ov.classList.remove('hidden');
+        ov.classList.add('flex');
+      }
+
+      async function checkForAppUpdate(manual = false) {
+        if (manual) toast(L('جارٍ فحص التحديثات...', 'Checking for updates...'));
+        try {
+          const resp = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+          if (!resp.ok) throw new Error('no version.json');
+          const remote = await resp.json();
+          if (remote && remote.version && remote.version !== APP_VERSION) {
+            if (Array.isArray(db.notifications) && !db.notifications.some(n => n.type === 'update' && n.title?.includes(remote.version))) {
+              notify('update', L(`تحديث جديد إجباري v${remote.version}`, `Mandatory Update v${remote.version}`), appLang === 'en' ? (remote.notesEn || '') : (remote.notesAr || ''), 'projects');
+            }
+            showForceUpdateOverlay(remote);
+          } else {
+            const dot = document.getElementById('updateDot');
+            if (dot) dot.classList.add('hidden');
+            if (manual) toast(L(`أنت على أحدث إصدار (v${APP_VERSION}) ✓`, `Up to date (v${APP_VERSION}) ✓`));
+          }
+        } catch (_) {
+          if (manual) {
+            if (confirm(L('تعذر فحص رقم الإصدار الآن. هل تريد إعادة تحميل التطبيق لجلب أحدث نسخة؟', 'Could not check version now. Reload MPM to pull latest changes?'))) {
+              performHardAppUpdate(String(Date.now()));
+            }
+          }
+        }
+      }
+
       loadDB();
       applyLanguage();
       initEvents();
       renderAll();
+
+      const btnUpd = document.getElementById('btnCheckUpdateHeader');
+      if (btnUpd) btnUpd.onclick = () => checkForAppUpdate(true);
+      const lblUpd = document.getElementById('lblUpdateBtnHeader');
+      if (lblUpd) lblUpd.textContent = L('تحديث', 'Update');
+
+      // Auto-check on load, when app resumes on iPhone/Android, and every 10 min
+      setTimeout(() => checkForAppUpdate(false), 1800);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') checkForAppUpdate(false);
+      });
+      setInterval(() => checkForAppUpdate(false), 10 * 60 * 1000);
     })();
   </script>
 </body>
