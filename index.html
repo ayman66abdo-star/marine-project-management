@@ -850,6 +850,8 @@
         else if (ui.screen === 'dcr') crumb.textContent = 'Daily comprehensive report (DCR)';
         else if (ui.screen === 'complaints') crumb.textContent = L('الشكاوي', 'Complaints');
         else if (ui.screen === 'chat') crumb.textContent = L('المحادثات المسجّلة', 'Recorded Chat');
+        else if (ui.screen === 'store_stock') crumb.textContent = 'Store Stock';
+        else if (ui.screen === 'eq_verify') crumb.textContent = 'Equipment Invoice Verification';
         else crumb.textContent = p ? `${p.name} (${p.code})` : tr('pickProj');
 
         const chatBadgeEl = document.getElementById('chatBadge');
@@ -913,6 +915,8 @@
         if (ui.screen === 'dcr' && isAdmin()) return renderDcrScreen(main);
         if (ui.screen === 'complaints') return renderComplaintsScreen(main);
         if (ui.screen === 'chat') return renderChatScreen(main);
+        if (ui.screen === 'store_stock') return renderGlobalStoreStockScreen(main);
+        if (ui.screen === 'eq_verify') return renderEquipInvoiceVerifyScreen(main);
         if (!p) return renderProjectsScreen(main);
         if (ui.screen === 'hub') return renderProjectHub(main, p);
         if (ui.screen === 'location') return renderLocationScreen(main, p);
@@ -922,7 +926,6 @@
         if (ui.screen === 'labor') return renderLaborScreen(main, p);
         if (ui.screen === 'activities') return renderActivitiesScreen(main, p);
         if (ui.screen === 'materials') return renderMaterialsScreen(main, p);
-        if (ui.screen === 'store_stock') return renderStoreStockScreen(main, p);
         if (ui.screen === 'equipment') return renderEquipmentScreen(main, p);
         if (ui.screen === 'eq_requests' && isAdmin()) return renderEqRequestsScreen(main, p);
         if (ui.screen === 'completed') return renderCompletedScreen(main, p);
@@ -968,24 +971,53 @@
               </div>
             </div>
 
-            <!-- Standalone Complaints Card (Separate from Bridges & Tunnels) -->
-            <button id="btnOpenComplaintsCard" type="button" class="w-full icon-tile ${appLang === 'en' ? 'text-left' : 'text-right'} bg-[var(--card)] border-2 border-red-200 dark:border-red-900/60 hover:border-red-500 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 cursor-pointer shadow-sm">
-              <div class="flex items-center gap-3.5 min-w-0">
-                <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0" style="background: rgba(220,38,38,0.12); color:#dc2626; border:1px solid rgba(220,38,38,0.28);">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <!-- Standalone Global Modules (Separate from Bridges & Tunnels) -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <!-- Complaints -->
+              <button id="btnOpenComplaintsCard" type="button" class="icon-tile ${appLang === 'en' ? 'text-left' : 'text-right'} bg-[var(--card)] border-2 border-red-200 dark:border-red-900/60 hover:border-red-500 rounded-2xl p-4 flex flex-col justify-between gap-3 cursor-pointer shadow-sm">
+                <div class="flex items-start justify-between gap-2 w-full">
+                  <div class="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0" style="background: rgba(220,38,38,0.12); color:#dc2626; border:1px solid rgba(220,38,38,0.28);">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                  </div>
+                  <div class="flex gap-1 text-[11px] font-bold">
+                    <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">${openCmpsCount}</span>
+                    <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">${closedCmpsCount}</span>
+                  </div>
                 </div>
-                <div class="min-w-0">
-                  <div class="text-base sm:text-lg font-extrabold text-[var(--foreground)]">${L('الشكاوي (منفصلة عن الجسور والأنفاق)', 'Complaints (Independent of Bridges & Tunnels)')}</div>
-                  <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${isAdmin()
-                    ? L('أرسل الشكوى لمهندس التنفيذ واستلم صورة بعد وفيديو القياس مجمّعة للاستشاري', 'Send complaints to Site Engineer and collect closed ones for Consultant')
-                    : L('افتح الشكاوي المفتوحة وأرفق صورة بعد وفيديو القياس وأغلق الشكوى', 'Open pending complaints, upload After photo & measurement video, and close')}</div>
+                <div>
+                  <div class="text-sm sm:text-base font-extrabold text-[var(--foreground)]">${L('الشكاوي (Complaints)', 'Complaints')}</div>
+                  <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5">${L('منفصلة عن الجسور والأنفاق — مفتوحة ومغلقة', 'Independent of bridges & tunnels')}</div>
                 </div>
-              </div>
-              <div class="flex items-center gap-2 shrink-0 text-xs font-bold">
-                <span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">${L('مفتوحة:', 'Open:')} ${openCmpsCount}</span>
-                <span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">${L('مغلقة:', 'Closed:')} ${closedCmpsCount}</span>
-              </div>
-            </button>
+              </button>
+
+              <!-- Store Stock (General Store) -->
+              <button id="btnOpenStoreStockCard" type="button" class="icon-tile ${appLang === 'en' ? 'text-left' : 'text-right'} bg-[var(--card)] border-2 border-teal-200 dark:border-teal-900/60 hover:border-teal-500 rounded-2xl p-4 flex flex-col justify-between gap-3 cursor-pointer shadow-sm">
+                <div class="flex items-start justify-between gap-2 w-full">
+                  <div class="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0" style="background: rgba(15,118,110,0.12); color:#0f766e; border:1px solid rgba(15,118,110,0.28);">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                  </div>
+                  <span class="px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 text-[11px] font-bold">${L('المخزن العام', 'Global')}</span>
+                </div>
+                <div>
+                  <div class="text-sm sm:text-base font-extrabold text-[var(--foreground)]">Store Stock</div>
+                  <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5">${L('إدارة أصناف المخزن والخصم التلقائي من كل المواقع', 'Global stock, auto-deduct & audit')}</div>
+                </div>
+              </button>
+
+              <!-- Equipment Invoice Verification (Cross-Site + OCR) -->
+              <button id="btnOpenEqVerifyCard" type="button" class="icon-tile ${appLang === 'en' ? 'text-left' : 'text-right'} bg-[var(--card)] border-2 border-blue-200 dark:border-blue-900/60 hover:border-[#2563eb] rounded-2xl p-4 flex flex-col justify-between gap-3 cursor-pointer shadow-sm">
+                <div class="flex items-start justify-between gap-2 w-full">
+                  <div class="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0" style="background: rgba(37,99,235,0.12); color:#2563eb; border:1px solid rgba(37,99,235,0.28);">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                  </div>
+                  <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold">📷 OCR</span>
+                </div>
+                <div>
+                  <div class="text-sm sm:text-base font-extrabold text-[var(--foreground)]" dir="ltr">Equipment Invoice Verification</div>
+                  <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5">${L('تحقق برقم اللوحة أو بتصوير الفاتورة مباشرة', 'Verify by Car Plate No. or Invoice Photo')}</div>
+                </div>
+              </button>
+            </div>
 
             ${isAdmin() ? `
             <!-- Daily Comprehensive Report (DCR) Hub Card — Management Only -->
@@ -1069,6 +1101,8 @@
         main.querySelectorAll('[data-dcr-tab]').forEach(b => b.onclick = () => { ui.dcrTab = b.dataset.dcrTab; ui.screen = 'dcr'; renderAll(); });
         const bct = document.getElementById('btnGoComplaintsTop'); if (bct) bct.onclick = () => { ui.screen = 'complaints'; renderAll(); };
         const bcc = document.getElementById('btnOpenComplaintsCard'); if (bcc) bcc.onclick = () => { ui.screen = 'complaints'; renderAll(); };
+        const bss = document.getElementById('btnOpenStoreStockCard'); if (bss) bss.onclick = () => { ui.screen = 'store_stock'; renderAll(); };
+        const bev = document.getElementById('btnOpenEqVerifyCard'); if (bev) bev.onclick = () => { ui.screen = 'eq_verify'; renderAll(); };
         const bdTop = document.getElementById('btnGoDcrTop'); if (bdTop) bdTop.onclick = () => { if (!ui.dcrTab) ui.dcrTab = 'labor'; ui.screen = 'dcr'; renderAll(); };
         const bdAll = document.getElementById('btnOpenDcrAll'); if (bdAll) bdAll.onclick = () => { ui.dcrTab = 'summary'; ui.screen = 'dcr'; renderAll(); };
         const bn = document.getElementById('btnNewProject'); if (bn) bn.onclick = openNewProjectModal;
@@ -1514,7 +1548,6 @@
           { id: 'labor', title: 'Daily Report — Labor', sub: L('أسماء العمال وCompany ID وصورة بالوقت', 'Workers, Company ID & stamped photo'), color: '#1d4ed8', svg: `<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/>`, badge: `${p.workers.length} ${L('محفوظ', 'saved')}` },
           { id: 'activities', title: 'Activities & Photos', sub: L('تسجيل النشاط والأعمال المنفذة بالصور', 'Log site activities with photos'), color: '#0369a1', svg: `<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>`, badge: `${p.activityLogs.length}` },
           { id: 'materials', title: 'Materials Used', sub: L('جدول الخامات المستخدمة وتكلفتها اليومية', 'Materials table & daily cost'), color: '#b45309', svg: `<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>`, badge: `${p.materialLogs.length}` },
-          { id: 'store_stock', title: 'Store Stock', sub: L('رصيد المخزن والخصم التلقائي ومطابقة العجز', 'Store balance, auto-deduct & audit'), color: '#0f766e', svg: `<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>`, badge: `${p.materialsCatalog.length} ${L('صنف', 'items')}` },
           { id: 'equipment', title: 'Equipment & Request', sub: L('المعدات (إيجار/ملك) بالصورة + طلب معدة', 'Equipment log (ext/internal) & requests'), color: '#4338ca', svg: `<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>`, badge: `${p.equipmentLogs.length}` },
           { id: 'completed', title: 'Completed Works (BOQ)', sub: L('البنود والكميات المنجزة وقيمتها اليومية', 'Completed BOQ items & daily value'), color: '#15803d', svg: `<polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>`, badge: `${p.completedLogs.length}` }
         ];
@@ -2891,6 +2924,7 @@
               </div>
               <div class="flex flex-wrap gap-2">
                 <button id="btnAddSavedWorker" type="button" class="px-3.5 py-2 rounded-xl text-xs font-bold border border-[#2563eb] text-[#2563eb] hover:bg-blue-50 dark:hover:bg-blue-950/30 cursor-pointer">${L('+ إضافة عامل جديد للشيت', '+ Add New Worker')}</button>
+                ${isAdmin() && p.workers.length ? `<button id="btnClearAllWorkers" type="button" class="px-3 py-2 rounded-xl text-xs font-bold border border-red-300 text-red-600 hover:bg-red-50 cursor-pointer">🗑️ ${L('مسح كل العمال', 'Clear All')}</button>` : ''}
                 <div class="flex rounded-xl border border-[var(--border)] overflow-hidden text-xs font-bold">
                   <button id="tabLaborSheet" type="button" class="px-3 py-2 cursor-pointer ${ui.laborTab === 'sheet' ? 'marine-btn' : 'bg-[var(--card)]'}">${L('شيت التسجيل', 'Attendance Sheet')}</button>
                   <button id="tabLaborReports" type="button" class="px-3 py-2 cursor-pointer ${ui.laborTab === 'reports' ? 'marine-btn' : 'bg-[var(--card)]'}">${L(`التقارير المرسلة (${p.attendanceSheets.length})`, `Submitted Reports (${p.attendanceSheets.length})`)}</button>
@@ -3059,6 +3093,12 @@
           getLaborDraft(p, ui.laborDate);
           renderAll();
         });
+        const btnClrWorkers = document.getElementById('btnClearAllWorkers');
+        if (btnClrWorkers) btnClrWorkers.onclick = () => {
+          if (!confirm(L(`هل تريد مسح جميع العمال (${p.workers.length} عامل) من هذا المشروع؟`, `Clear ALL workers (${p.workers.length}) from this project?`))) return;
+          p.workers = [];
+          saveDB(); renderAll(); toast(L('تم مسح جميع العمال الافتراضيين', 'All workers cleared'));
+        };
         document.getElementById('tabLaborSheet').onclick = () => { ui.laborTab = 'sheet'; renderAll(); };
         document.getElementById('tabLaborReports').onclick = () => { ui.laborTab = 'reports'; renderAll(); };
 
@@ -3463,7 +3503,15 @@
         };
       }
 
-      function renderStoreStockScreen(main, p) {
+      function renderGlobalStoreStockScreen(main) {
+        const projects = getVisibleProjects();
+        if (!ui.stockProjId) ui.stockProjId = projects[0]?.id || '';
+        const p = projects.find(x => x.id === ui.stockProjId) || projects[0];
+        if (!p) {
+          main.innerHTML = `${backBar(L('العودة للشاشة الرئيسية', 'Back to Home'))}<div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 text-center text-sm">${L('أضف مشروعاً أولاً.', 'Add a project first.')}</div>`;
+          document.getElementById('btnBackHub').onclick = () => { ui.screen = 'projects'; renderAll(); };
+          return;
+        }
         ensureStoreStockData(p);
         const rows = computeStoreStockRows(p, ui.stockDate);
         const shortagesCount = rows.filter(r => r.hasPhys && r.variance < 0).length;
@@ -3471,42 +3519,44 @@
         const totalRemVal = rows.reduce((a, x) => a + x.remainingValue, 0);
 
         main.innerHTML = `
-          ${backBar(L(`العودة لأيقونات ${p.name}`, `Back to ${p.name}`))}
+          ${backBar(L('العودة للشاشة الرئيسية', 'Back to Home'))}
           <div class="space-y-4">
             <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 class="text-base sm:text-lg font-bold text-[#0f766e] dark:text-teal-300">🏪 Store Stock — ${L('الرصيد المتبقي ومراقبة المخزن', 'Stock Balance & Audit Control')}</h2>
-                <p class="text-xs text-[var(--muted-foreground)]">${L('مرتبط تلقائياً بـ Materials Used: يطرح المستخدم يومياً من الرصيد المتوفر ويكشف أي عجز أو فرق مع أمين المخزن', 'Auto-linked to Materials Used: deducts daily usage and flags any variance vs. storekeeper count')}</p>
+                <h2 class="text-base sm:text-lg font-bold text-[#0f766e] dark:text-teal-300">🏪 Store Stock — ${L('المخزن ومراقبة الرصيد', 'Store Balance & Audit Control')}</h2>
+                <p class="text-xs text-[var(--muted-foreground)]">${L('منفصل عن الجسور — يمكنك حذف أي مواد افتراضية وإضافة موادك الصحيحة مع الخصم التلقائي من Materials Used', 'Delete any default items and manage your real materials with auto-deduction from Materials Used')}</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
+                <select id="stockProjSel" class="px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-bold">
+                  ${projects.map(pr => `<option value="${esc(pr.id)}" ${pr.id === p.id ? 'selected' : ''}>${esc(pr.name)}</option>`).join('')}
+                </select>
                 <input id="stockDateInp" type="date" value="${esc(ui.stockDate)}" class="px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-mono font-bold"/>
-                <button id="btnPrintStock" type="button" class="px-3.5 py-2 rounded-xl border border-[var(--border)] text-xs font-bold cursor-pointer hover:bg-[var(--background)]">🖨️ ${L('طباعة شيت المتبقي', 'Print Sheet')}</button>
-                ${isAdmin() ? `<button id="btnAddStockItem" type="button" class="marine-btn px-4 py-2 rounded-xl text-xs font-bold cursor-pointer">${L('+ إضافة صنف للمخزن', '+ Add Stock Item')}</button>` : ''}
+                <button id="btnPrintStock" type="button" class="px-3.5 py-2 rounded-xl border border-[var(--border)] text-xs font-bold cursor-pointer hover:bg-[var(--background)]">🖨️ ${L('طباعة', 'Print')}</button>
+                ${isAdmin() && rows.length ? `<button id="btnClearAllStock" type="button" class="px-3 py-2 rounded-xl border border-red-300 text-red-600 text-xs font-bold cursor-pointer hover:bg-red-50">🗑️ ${L('مسح الكل', 'Clear All')}</button>` : ''}
+                ${isAdmin() ? `<button id="btnAddStockItem" type="button" class="marine-btn px-4 py-2 rounded-xl text-xs font-bold cursor-pointer">${L('+ إضافة صنف', '+ Add Item')}</button>` : ''}
               </div>
             </div>
 
-            <!-- Summary KPIs -->
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
               <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3">
                 <div class="text-[11px] text-[var(--muted-foreground)]">${L('إجمالي الأصناف', 'Total Items')}</div>
                 <div class="text-xl font-extrabold">${rows.length}</div>
               </div>
               <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-3">
-                <div class="text-[11px] text-amber-700">${L('مواد منخفضة (قربت تخلص)', 'Low Stock Alerts')}</div>
+                <div class="text-[11px] text-amber-700">${L('مواد منخفضة', 'Low Stock')}</div>
                 <div class="text-xl font-extrabold text-amber-700">${lowCount}</div>
               </div>
               <div class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-3">
-                <div class="text-[11px] text-red-700">${L('عجز / فروقات المخزن', 'Shortage Variances')}</div>
+                <div class="text-[11px] text-red-700">${L('عجز / فروقات المخزن', 'Shortages')}</div>
                 <div class="text-xl font-extrabold text-red-700">${shortagesCount}</div>
               </div>
               ${isAdmin() ? `
               <div class="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3">
-                <div class="text-[11px] text-emerald-700">${L('قيمة الرصيد المتبقي', 'Remaining Value')}</div>
+                <div class="text-[11px] text-emerald-700">${L('قيمة المتبقي', 'Remaining Value')}</div>
                 <div class="text-base font-extrabold text-emerald-700 tabular-nums">${money(totalRemVal)}</div>
               </div>` : ''}
             </div>
 
-            <!-- Live Reconciliation Table -->
             <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden shadow-sm">
               <div class="overflow-x-auto">
                 <table class="w-full text-xs">
@@ -3515,14 +3565,15 @@
                       <th class="p-2.5 text-center w-9">#</th>
                       <th class="p-2.5 text-start min-w-[160px]">${L('اسم المادة', 'Material')}</th>
                       <th class="p-2.5 text-center whitespace-nowrap">${L('الوحدة', 'Unit')}</th>
-                      <th class="p-2.5 text-center whitespace-nowrap">${L('الرصيد الابتدائي', 'Opening')}</th>
-                      <th class="p-2.5 text-center whitespace-nowrap">${L('وارد إضافي (+)', 'Restock (+)')}</th>
+                      <th class="p-2.5 text-center whitespace-nowrap">${L('ابتدائي', 'Opening')}</th>
+                      <th class="p-2.5 text-center whitespace-nowrap">${L('وارد (+)', 'Restock (+)')}</th>
                       <th class="p-2.5 text-center whitespace-nowrap">${L('مستخدم اليوم', 'Used Today')}</th>
                       <th class="p-2.5 text-center whitespace-nowrap">${L('إجمالي المستخدم', 'Total Used')}</th>
                       <th class="p-2.5 text-center whitespace-nowrap bg-[#1d4ed8]">${L('المتبقي بالنظام', 'System Rem.')}</th>
                       <th class="p-2.5 text-center whitespace-nowrap">${L('الفعلي بالمخزن', 'Store Count')}</th>
                       <th class="p-2.5 text-center whitespace-nowrap">${L('الفرق', 'Variance')}</th>
                       <th class="p-2.5 text-center whitespace-nowrap">${L('الحالة', 'Status')}</th>
+                      ${isAdmin() ? `<th class="p-2.5 text-center w-10">${L('حذف', 'Del')}</th>` : ''}
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-[var(--border)]">
@@ -3555,40 +3606,259 @@
                           <td class="p-2 text-center whitespace-nowrap">
                             <span class="px-2 py-0.5 rounded-full font-bold text-[11px] ${badgeCls}">${badgeTxt}</span>
                           </td>
+                          ${isAdmin() ? `<td class="p-1.5 text-center"><button type="button" data-del-mat="${esc(r.id)}" title="${L('حذف المادة', 'Delete item')}" class="w-7 h-7 rounded-lg text-red-600 hover:bg-red-50 font-bold cursor-pointer">✕</button></td>` : ''}
                         </tr>`;
-                    }).join('') || `<tr><td colspan="11" class="p-8 text-center text-[var(--muted-foreground)]">${L('لا توجد مواد في Store Stock بعد. اضغط «+ إضافة صنف للمخزن» للبدء.', 'No items in Store Stock yet. Click "+ Add Stock Item" to start.')}</td></tr>`}
+                    }).join('') || `<tr><td colspan="12" class="p-8 text-center text-[var(--muted-foreground)]">${L('المخزن فارغ. اضغط «+ إضافة صنف» لإضافة موادك الصحيحة.', 'Store is empty. Click "+ Add Item" to add your real materials.')}</td></tr>`}
                   </tbody>
                 </table>
               </div>
               <div class="p-3.5 border-t border-[var(--border)] surface-subtle text-[11px] text-[var(--muted-foreground)]">
-                ${L('المعادلة: المتبقي بالنظام = (الرصيد الابتدائي + الوارد الإضافي) − إجمالي المستخدم. أدخل رقم «الفعلي بالمخزن» عند الجرد ليظهر لك أي عجز أو فرق تلقائياً.', 'Formula: System Remaining = (Opening + Restock) − Total Used. Enter "Store Count" during audit to flag any shortage or variance instantly.')}
+                ${L('المعادلة: المتبقي بالنظام = (الرصيد الابتدائي + الوارد الإضافي) − إجمالي المستخدم.', 'Formula: System Remaining = (Opening + Restock) − Total Used.')}
               </div>
             </div>
           </div>
         `;
 
-        document.getElementById('btnBackHub').onclick = () => { ui.screen = 'hub'; renderAll(); };
+        document.getElementById('btnBackHub').onclick = () => { ui.screen = 'projects'; renderAll(); };
+        document.getElementById('stockProjSel').onchange = (e) => { ui.stockProjId = e.target.value; renderAll(); };
         document.getElementById('stockDateInp').onchange = (e) => { ui.stockDate = e.target.value || today(); renderAll(); };
         document.getElementById('btnPrintStock').onclick = () => printStoreStockSheet(p, rows, ui.stockDate);
         const btnAdd = document.getElementById('btnAddStockItem');
         if (btnAdd) btnAdd.onclick = () => openAddStockModal(p);
-
+        const btnClr = document.getElementById('btnClearAllStock');
+        if (btnClr) btnClr.onclick = () => {
+          if (!confirm(L(`هل تريد مسح جميع أصناف المخزن (${p.materialsCatalog.length} صنف)؟`, `Clear ALL stock items (${p.materialsCatalog.length} items)?`))) return;
+          p.materialsCatalog = [];
+          saveDB(); renderAll(); toast(L('تم مسح جميع الأصناف الافتراضية', 'All items cleared'));
+        };
+        main.querySelectorAll('[data-del-mat]').forEach(btn => {
+          btn.onclick = () => {
+            const mid = btn.dataset.delMat;
+            const m = p.materialsCatalog.find(x => x.id === mid);
+            if (!confirm(L(`هل تريد حذف المادة «${m?.name || ''}»؟`, `Delete material "${m?.name || ''}"?`))) return;
+            p.materialsCatalog = p.materialsCatalog.filter(x => x.id !== mid);
+            saveDB(); renderAll(); toast(L('تم حذف المادة', 'Material deleted'));
+          };
+        });
         main.querySelectorAll('tr[data-matid] [data-sfield]').forEach(el => {
           el.onchange = () => {
             const mid = el.closest('tr').dataset.matid;
             const item = p.materialsCatalog.find(x => x.id === mid);
             if (!item) return;
             const f = el.dataset.sfield;
-            if (f === 'physicalCount') {
-              item.physicalCount = el.value === '' ? '' : parseFloat(el.value);
-            } else {
-              item[f] = parseFloat(el.value) || 0;
-            }
-            saveDB();
-            renderAll();
-            toast(L('تم تحديث رصيد المخزن', 'Store stock updated'));
+            item[f] = f === 'physicalCount' ? (el.value === '' ? '' : parseFloat(el.value)) : (parseFloat(el.value) || 0);
+            saveDB(); renderAll(); toast(L('تم تحديث رصيد المخزن', 'Store stock updated'));
           };
         });
+      }
+
+      // ============================================================
+      // STANDALONE: EQUIPMENT INVOICE VERIFICATION (+ CAMERA OCR SCAN)
+      // ============================================================
+      function loadTesseractLib() {
+        return new Promise((resolve, reject) => {
+          if (window.Tesseract) return resolve(window.Tesseract);
+          const s = document.createElement('script');
+          s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+          s.onload = () => resolve(window.Tesseract);
+          s.onerror = () => reject(new Error('OCR library failed to load'));
+          document.head.appendChild(s);
+        });
+      }
+
+      function parseInvoiceDates(text) {
+        const found = new Set();
+        const s = String(text || '');
+        // YYYY-MM-DD or YYYY/MM/DD
+        (s.match(/\b(20\d{2})[-\/](0?[1-9]|1[0-2])[-\/](0?[1-9]|[12]\d|3[01])\b/g) || []).forEach(m => {
+          const p = m.split(/[-\/]/);
+          found.add(`${p[0]}-${p[1].padStart(2, '0')}-${p[2].padStart(2, '0')}`);
+        });
+        // DD/MM/YYYY or DD-MM-YYYY
+        (s.match(/\b(0?[1-9]|[12]\d|3[01])[-\/](0?[1-9]|1[0-2])[-\/](20\d{2})\b/g) || []).forEach(m => {
+          const p = m.split(/[-\/]/);
+          found.add(`${p[2]}-${p[1].padStart(2, '0')}-${p[0].padStart(2, '0')}`);
+        });
+        return Array.from(found).sort();
+      }
+
+      function renderEquipInvoiceVerifyScreen(main) {
+        if (typeof ui.eqVerifyPlate !== 'string') ui.eqVerifyPlate = '';
+        if (typeof ui.eqVerifyFrom !== 'string') ui.eqVerifyFrom = '';
+        if (typeof ui.eqVerifyTo !== 'string') ui.eqVerifyTo = '';
+        if (typeof ui.ocrText !== 'string') ui.ocrText = '';
+        if (typeof ui.ocrPreview !== 'string') ui.ocrPreview = '';
+        if (!Array.isArray(ui.ocrDates)) ui.ocrDates = [];
+
+        const allLogs = getVisibleProjects().flatMap(pr =>
+          (pr.equipmentLogs || []).map(e => ({ ...e, projectId: pr.id, projectName: pr.name, projectCode: pr.code || '' }))
+        );
+
+        const normQ = normalizePlate(ui.eqVerifyPlate);
+        const ocrNorm = normalizePlate(ui.ocrText);
+        const hasManual = !!(normQ || ui.eqVerifyFrom || ui.eqVerifyTo);
+        const hasOcr = !!ocrNorm;
+
+        // Auto-match either by manual plate/date OR by OCR invoice text matching any logged plateNumber
+        const matches = allLogs.filter(e => {
+          const pNorm = normalizePlate(e.plateNumber || '');
+          const nNorm = normalizePlate(e.equipName || '');
+          if (hasManual) {
+            if (normQ && !pNorm.includes(normQ) && !nNorm.includes(normQ)) return false;
+            if (ui.eqVerifyFrom && e.date < ui.eqVerifyFrom) return false;
+            if (ui.eqVerifyTo && e.date > ui.eqVerifyTo) return false;
+            return true;
+          }
+          if (hasOcr) {
+            if (pNorm && pNorm.length >= 3 && ocrNorm.includes(pNorm)) return true;
+            return false;
+          }
+          return true;
+        });
+
+        const totalDays = matches.reduce((a, x) => a + Number(x.days || 0), 0);
+        const totalCost = matches.reduce((a, x) => a + Number(x.totalCost || 0), 0);
+        const sortedDates = matches.map(m => m.date).filter(Boolean).sort();
+        const minDate = sortedDates[0] || '';
+        const maxDate = sortedDates[sortedDates.length - 1] || '';
+
+        main.innerHTML = `
+          ${backBar(L('العودة للشاشة الرئيسية', 'Back to Home'))}
+          <div class="space-y-4">
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base sm:text-lg font-extrabold text-[#0f296b] dark:text-blue-300" dir="ltr">Equipment Invoice Verification</h2>
+                <p class="text-xs text-[var(--muted-foreground)]">${L('أيقونة عامة لكل الجسور والأنفاق — تحقق برقم اللوحة (Car Plate Number) أو صوّر الفاتورة ليقرأها التطبيق تلقائياً', 'Cross-site verification — search by Car Plate Number or scan the invoice photo with OCR')}</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button id="btnScanInvoiceOcr" type="button" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold cursor-pointer shadow">📷 ${L('تصوير الفاتورة للقراءة التلقائية (OCR)', 'Scan Invoice Photo (OCR)')}</button>
+                <button id="btnPrintGlobalEqV" type="button" class="px-3.5 py-2.5 rounded-xl border border-[var(--border)] text-xs font-bold cursor-pointer hover:bg-[var(--background)]">🖨️ ${L('طباعة التقرير', 'Print')}</button>
+              </div>
+            </div>
+
+            <!-- OCR Status & Preview -->
+            <div id="ocrStatusBox" class="hidden rounded-2xl p-4 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 text-xs font-bold text-[#1d4ed8]"></div>
+
+            ${ui.ocrPreview || ui.ocrText ? `
+              <div class="bg-[var(--card)] border border-amber-300 dark:border-amber-800 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+                ${ui.ocrPreview ? `<div class="md:col-span-4"><img src="${ui.ocrPreview}" data-zoom="${ui.ocrPreview}" class="w-full max-h-48 object-cover rounded-xl border border-[var(--border)] cursor-pointer"/></div>` : ''}
+                <div class="${ui.ocrPreview ? 'md:col-span-8' : 'md:col-span-12'} space-y-2 text-xs">
+                  <div class="flex items-center justify-between">
+                    <span class="font-bold text-amber-800 dark:text-amber-200">📄 ${L('النص المستخرج من الفاتورة (يمكنك تعديله):', 'Extracted Invoice Text (Editable):')}</span>
+                    <button id="btnClearOcr" type="button" class="text-red-600 font-bold hover:underline cursor-pointer">${L('مسح الصورة', 'Clear Scan')}</button>
+                  </div>
+                  <textarea id="ocrTextArea" rows="3" class="w-full p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] font-mono text-[11px]" dir="ltr">${esc(ui.ocrText)}</textarea>
+                  ${ui.ocrDates.length ? `<div class="flex flex-wrap gap-1.5 items-center"><span class="font-bold">${L('التواريخ المكتشفة:', 'Detected Dates:')}</span>${ui.ocrDates.map(d => `<button type="button" data-pick-ocr-date="${d}" class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 font-mono font-bold cursor-pointer">${d}</button>`).join('')}</div>` : ''}
+                </div>
+              </div>
+            ` : ''}
+
+            <!-- Manual Search Bar -->
+            <div class="bg-[var(--card)] border-2 border-blue-200 dark:border-blue-900 rounded-2xl p-4 space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+                <input id="gvPlate" dir="ltr" value="${esc(ui.eqVerifyPlate)}" placeholder="${L('رقم اللوحة (Car Plate Number)', 'Car Plate Number')}" class="px-3 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] font-mono font-bold uppercase"/>
+                <input id="gvFrom" type="date" value="${esc(ui.eqVerifyFrom)}" title="${L('من تاريخ', 'From Date')}" class="px-3 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] font-mono"/>
+                <input id="gvTo" type="date" value="${esc(ui.eqVerifyTo)}" title="${L('إلى تاريخ', 'To Date')}" class="px-3 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] font-mono"/>
+                <div class="flex gap-1.5">
+                  <button id="btnGvSearch" type="button" class="flex-1 marine-btn rounded-xl font-bold py-2.5 cursor-pointer">${L('تحقق الآن', 'Verify Now')}</button>
+                  ${(hasManual || hasOcr) ? `<button id="btnGvClear" type="button" class="px-3 rounded-xl border border-[var(--border)] font-bold py-2.5 cursor-pointer">${L('مسح', 'Clear')}</button>` : ''}
+                </div>
+              </div>
+
+              ${(hasManual || hasOcr) ? (
+                matches.length ? `
+                  <div class="rounded-xl p-3.5 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 text-emerald-900 dark:text-emerald-200 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
+                    <span>✓ ${L(`موجودة ومسجّلة! عدد السجلات: ${matches.length} | الأيام: ${totalDays} | الفترة: ${minDate} → ${maxDate}`, `VERIFIED! ${matches.length} record(s) | ${totalDays} day(s) | Period: ${minDate} → ${maxDate}`)}</span>
+                    ${isAdmin() ? `<span class="tabular-nums text-sm">${money(totalCost)}</span>` : ''}
+                  </div>
+                ` : `
+                  <div class="rounded-xl p-3.5 bg-red-50 dark:bg-red-950/30 border border-red-300 text-red-800 dark:text-red-200 text-xs font-bold">
+                    ✗ ${L('غير مسجّلة في النظام! لم يتم العثور على أي معدة مطابقة لرقم اللوحة أو التاريخ أو صورة الفاتورة.', 'NOT FOUND! No matching equipment log found for this plate, date, or invoice photo.')}
+                  </div>
+                `
+              ) : ''}
+            </div>
+
+            <!-- Results Grid with Photo, Engineer, Site & Date -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${matches.map(e => `
+                <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex gap-3 items-start">
+                  ${e.photoDataUrl ? `<img src="${e.photoDataUrl}" data-zoom="${e.photoDataUrl}" class="w-28 h-24 object-cover rounded-xl border border-[var(--border)] shrink-0 cursor-pointer" />` : `<div class="w-28 h-24 rounded-xl surface-subtle flex items-center justify-center text-[11px] text-[var(--muted-foreground)] shrink-0 text-center p-1">${L('بدون صورة', 'No Photo')}</div>`}
+                  <div class="min-w-0 flex-1 space-y-1.5 text-xs">
+                    <div class="flex flex-wrap items-center justify-between gap-1">
+                      <span class="font-bold text-sm">${esc(e.equipName)}</span>
+                      <span class="${e.ownership === 'external' ? 'badge-warning' : 'badge-marine'} px-2 py-0.5 rounded-full text-[11px] font-bold">${e.ownership === 'company' ? L('ملك الشركة', 'Company') : L('إيجار خارجي', 'External')}</span>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5 items-center">
+                      <span dir="ltr" class="px-2 py-0.5 rounded-md bg-slate-900 text-white font-mono font-extrabold text-[11px]">🚗 ${esc(e.plateNumber || 'NO PLATE')}</span>
+                      <span class="badge-neutral px-2 py-0.5 rounded-full text-[11px] font-bold">🌉 ${esc(e.projectName)}</span>
+                    </div>
+                    <div class="text-[var(--muted-foreground)]">📅 <strong>${esc(e.date)}</strong> · ${e.days} ${L('يوم', 'day(s)')}</div>
+                    <div class="text-[var(--muted-foreground)]">👷 ${L('المهندس:', 'Engineer:')} <strong>${esc(e.engineerName)}</strong></div>
+                    ${isAdmin() ? `<div class="font-extrabold text-[#2563eb] tabular-nums">${money(e.totalCost)} (${money(e.dailyCost)}/${L('يوم', 'day')})</div>` : ''}
+                    ${isAdmin() ? `<button type="button" data-del-eqv="${esc(e.id)}" data-pid="${esc(e.projectId)}" class="text-[11px] text-red-600 hover:underline font-bold cursor-pointer">✕ ${L('حذف السجل', 'Delete')}</button>` : ''}
+                  </div>
+                </div>
+              `).join('') || `<div class="col-span-full bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 text-center text-xs text-[var(--muted-foreground)]">${L('لا توجد سجلات مطابقة.', 'No matching records found.')}</div>`}
+            </div>
+          </div>
+        `;
+
+        document.getElementById('btnBackHub').onclick = () => { ui.screen = 'projects'; renderAll(); };
+        document.getElementById('btnPrintGlobalEqV').onclick = () => printEquipVerifyReport(matches, ui.eqVerifyPlate || (hasOcr ? 'OCR Invoice' : ''), ui.eqVerifyFrom || minDate, ui.eqVerifyTo || maxDate, L('كل المواقع', 'All Sites'));
+
+        const doSearch = () => {
+          ui.eqVerifyPlate = (document.getElementById('gvPlate').value || '').trim();
+          ui.eqVerifyFrom = document.getElementById('gvFrom').value || '';
+          ui.eqVerifyTo = document.getElementById('gvTo').value || '';
+          renderAll();
+        };
+        document.getElementById('btnGvSearch').onclick = doSearch;
+        document.getElementById('gvPlate').onkeydown = (e) => { if (e.key === 'Enter') doSearch(); };
+        const clr = document.getElementById('btnGvClear');
+        if (clr) clr.onclick = () => { ui.eqVerifyPlate = ''; ui.eqVerifyFrom = ''; ui.eqVerifyTo = ''; ui.ocrText = ''; ui.ocrPreview = ''; ui.ocrDates = []; renderAll(); };
+        const clrOcr = document.getElementById('btnClearOcr');
+        if (clrOcr) clrOcr.onclick = () => { ui.ocrText = ''; ui.ocrPreview = ''; ui.ocrDates = []; renderAll(); };
+        const ta = document.getElementById('ocrTextArea');
+        if (ta) ta.onchange = () => { ui.ocrText = ta.value; ui.ocrDates = parseInvoiceDates(ta.value); renderAll(); };
+        main.querySelectorAll('[data-pick-ocr-date]').forEach(b => b.onclick = () => {
+          const d = b.dataset.pickOcrDate;
+          ui.eqVerifyFrom = d; ui.eqVerifyTo = d; renderAll();
+        });
+        main.querySelectorAll('[data-del-eqv]').forEach(btn => btn.onclick = () => {
+          const pr = db.projects.find(x => x.id === btn.dataset.pid);
+          if (!pr || !confirm(L('هل تريد حذف سجل المعدة؟', 'Delete this equipment log?'))) return;
+          pr.equipmentLogs = pr.equipmentLogs.filter(x => x.id !== btn.dataset.delEqv);
+          saveDB(); renderAll(); toast(L('تم حذف السجل', 'Equipment log deleted'));
+        });
+        main.querySelectorAll('[data-zoom]').forEach(img => img.onclick = () => openModal(L('عرض الصورة', 'View Photo'), `<img src="${img.dataset.zoom}" class="w-full rounded-xl"/>`));
+
+        // Camera OCR Invoice Scan
+        document.getElementById('btnScanInvoiceOcr').onclick = () => {
+          pickImageDataUrl(async (imgDataUrl) => {
+            ui.ocrPreview = imgDataUrl;
+            const stBox = document.getElementById('ocrStatusBox');
+            stBox.classList.remove('hidden');
+            stBox.textContent = L('⏳ جارٍ تحميل محرك قراءة الفاتورة (OCR)...', '⏳ Loading OCR engine...');
+            try {
+              const Tess = await loadTesseractLib();
+              const res = await Tess.recognize(imgDataUrl, 'eng', {
+                logger: (m) => {
+                  if (m.status === 'recognizing text') {
+                    stBox.textContent = L(`⏳ جارٍ قراءة الفاتورة... ${Math.round((m.progress || 0) * 100)}%`, `⏳ Reading invoice... ${Math.round((m.progress || 0) * 100)}%`);
+                  }
+                }
+              });
+              ui.ocrText = (res?.data?.text || '').trim();
+              ui.ocrDates = parseInvoiceDates(ui.ocrText);
+              ui.eqVerifyPlate = '';
+              renderAll();
+              toast(L('تمت قراءة الفاتورة ومطابقتها تلقائياً', 'Invoice scanned & matched!'));
+            } catch (err) {
+              stBox.textContent = L('تعذر تشغيل قارئ الصور الآن (تأكد من الاتصال بالإنترنت أو ابحث يدوياً برقم اللوحة).', 'OCR could not load (check internet or search manually by plate number).');
+            }
+          });
+        };
       }
 
       // ============================================================
