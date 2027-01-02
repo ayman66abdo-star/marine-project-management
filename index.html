@@ -922,6 +922,7 @@
         if (ui.screen === 'labor') return renderLaborScreen(main, p);
         if (ui.screen === 'activities') return renderActivitiesScreen(main, p);
         if (ui.screen === 'materials') return renderMaterialsScreen(main, p);
+        if (ui.screen === 'store_stock') return renderStoreStockScreen(main, p);
         if (ui.screen === 'equipment') return renderEquipmentScreen(main, p);
         if (ui.screen === 'eq_requests' && isAdmin()) return renderEqRequestsScreen(main, p);
         if (ui.screen === 'completed') return renderCompletedScreen(main, p);
@@ -1513,6 +1514,7 @@
           { id: 'labor', title: 'Daily Report — Labor', sub: L('أسماء العمال وCompany ID وصورة بالوقت', 'Workers, Company ID & stamped photo'), color: '#1d4ed8', svg: `<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/>`, badge: `${p.workers.length} ${L('محفوظ', 'saved')}` },
           { id: 'activities', title: 'Activities & Photos', sub: L('تسجيل النشاط والأعمال المنفذة بالصور', 'Log site activities with photos'), color: '#0369a1', svg: `<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>`, badge: `${p.activityLogs.length}` },
           { id: 'materials', title: 'Materials Used', sub: L('جدول الخامات المستخدمة وتكلفتها اليومية', 'Materials table & daily cost'), color: '#b45309', svg: `<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>`, badge: `${p.materialLogs.length}` },
+          { id: 'store_stock', title: 'Store Stock', sub: L('رصيد المخزن والخصم التلقائي ومطابقة العجز', 'Store balance, auto-deduct & audit'), color: '#0f766e', svg: `<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>`, badge: `${p.materialsCatalog.length} ${L('صنف', 'items')}` },
           { id: 'equipment', title: 'Equipment & Request', sub: L('المعدات (إيجار/ملك) بالصورة + طلب معدة', 'Equipment log (ext/internal) & requests'), color: '#4338ca', svg: `<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>`, badge: `${p.equipmentLogs.length}` },
           { id: 'completed', title: 'Completed Works (BOQ)', sub: L('البنود والكميات المنجزة وقيمتها اليومية', 'Completed BOQ items & daily value'), color: '#15803d', svg: `<polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>`, badge: `${p.completedLogs.length}` }
         ];
@@ -3298,6 +3300,295 @@
         document.getElementById('btnBackHub').onclick = () => { ui.screen = 'hub'; renderAll(); };
         document.getElementById('btnLogMaterial').onclick = () => openLogMaterialModal(p);
         const bc = document.getElementById('btnManageCatalog'); if (bc) bc.onclick = () => openCatalogModal(p);
+      }
+
+      // ============================================================
+      // ICON 6B: STORE STOCK CONTROL (Linked to Materials Used)
+      // ============================================================
+      function ensureStoreStockData(p) {
+        if (!Array.isArray(p.materialsCatalog)) p.materialsCatalog = [];
+        if (!Array.isArray(p.materialLogs)) p.materialLogs = [];
+        if (!ui.stockDate) ui.stockDate = today();
+        p.materialsCatalog.forEach(m => {
+          if (typeof m.stockQty !== 'number') m.stockQty = parseFloat(m.stockQty) || 0;
+          if (typeof m.addedQty !== 'number') m.addedQty = parseFloat(m.addedQty) || 0;
+          if (typeof m.minStock !== 'number') m.minStock = 0;
+          if (m.physicalCount === undefined) m.physicalCount = '';
+        });
+      }
+
+      function computeStoreStockRows(p, refDate) {
+        ensureStoreStockData(p);
+        return p.materialsCatalog.map(m => {
+          const mNameNorm = String(m.name || '').trim().toLowerCase();
+          const matchingLogs = p.materialLogs.filter(l =>
+            (l.materialId && l.materialId === m.id) ||
+            String(l.name || '').trim().toLowerCase() === mNameNorm
+          );
+          const usedToday = matchingLogs
+            .filter(l => l.date === refDate)
+            .reduce((a, x) => a + Number(x.qty || 0), 0);
+          const usedTotal = matchingLogs
+            .filter(l => !refDate || l.date <= refDate)
+            .reduce((a, x) => a + Number(x.qty || 0), 0);
+          const opening = Number(m.stockQty || 0);
+          const added = Number(m.addedQty || 0);
+          const totalIn = opening + added;
+          const systemRemaining = Number((totalIn - usedTotal).toFixed(2));
+          const hasPhys = m.physicalCount !== '' && m.physicalCount !== null && m.physicalCount !== undefined && !isNaN(Number(m.physicalCount));
+          const physical = hasPhys ? Number(m.physicalCount) : null;
+          const variance = hasPhys ? Number((physical - systemRemaining).toFixed(2)) : null;
+          const isLow = totalIn > 0 && systemRemaining <= Math.max(Number(m.minStock || 0), totalIn * 0.2);
+          return {
+            item: m,
+            id: m.id,
+            name: m.name,
+            unit: m.unit || '',
+            unitCost: Number(m.unitCost || 0),
+            opening, added, totalIn, usedToday, usedTotal,
+            systemRemaining, hasPhys, physical, variance, isLow,
+            remainingValue: Number((Math.max(0, systemRemaining) * Number(m.unitCost || 0)).toFixed(2))
+          };
+        });
+      }
+
+      function printStoreStockSheet(p, rows, refDate) {
+        const logoSrc = document.querySelector('header img[alt="EGIS Logo"]')?.src || '';
+        const dir = appLang === 'en' ? 'ltr' : 'rtl';
+        const shortages = rows.filter(r => r.hasPhys && r.variance < 0).length;
+        const lowCount = rows.filter(r => r.isLow).length;
+        const totalRemVal = rows.reduce((a, x) => a + x.remainingValue, 0);
+
+        const box = document.getElementById('printReportContainer');
+        box.innerHTML = `
+          <div dir="${dir}" style="font-family:'Cairo','Inter',sans-serif; color:#0f172a;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:3px solid #0f296b; padding-bottom:10px; margin-bottom:14px;">
+              <div style="display:flex; align-items:center; gap:10px;">
+                ${logoSrc ? `<span style="display:inline-flex; align-items:center; background:#0f296b; padding:4px 8px; border-radius:6px; -webkit-print-color-adjust:exact; print-color-adjust:exact;"><img src="${logoSrc}" alt="EGIS" style="height:24px; width:auto; display:block;"/></span>` : ''}
+                <div>
+                  <div style="font-size:18px; font-weight:800; color:#0f296b;">MPM — Marine project management</div>
+                  <div style="font-size:12px; font-weight:700; color:#0f766e;">${L('تقرير جرد المخزن والرصيد المتبقي اليومي (Store Stock)', 'Daily Store Stock & Reconciliation Sheet')}</div>
+                </div>
+              </div>
+              <div style="font-size:11px; color:#334155; text-align:${dir === 'rtl' ? 'left' : 'right'};">
+                <div><strong>${L('المشروع:', 'Project:')}</strong> ${esc(p.name)} (${esc(p.code || '')})</div>
+                <div><strong>${L('تاريخ الجرد:', 'As of Date:')}</strong> ${esc(refDate)}</div>
+                <div><strong>${L('عجز:', 'Shortages:')}</strong> ${shortages} | <strong>${L('منخفض:', 'Low:')}</strong> ${lowCount}</div>
+              </div>
+            </div>
+
+            <table class="print-table">
+              <thead>
+                <tr>
+                  <th style="width:26px;text-align:center;">#</th>
+                  <th>${L('اسم المادة', 'Material')}</th>
+                  <th style="text-align:center;">${L('الوحدة', 'Unit')}</th>
+                  <th style="text-align:center;">${L('ابتدائي', 'Opening')}</th>
+                  <th style="text-align:center;">${L('وارد (+)', 'In (+)')}</th>
+                  <th style="text-align:center;">${L('مستخدم اليوم', 'Used Today')}</th>
+                  <th style="text-align:center;">${L('إجمالي المستخدم', 'Total Used')}</th>
+                  <th style="text-align:center;">${L('المتبقي بالنظام', 'System Rem.')}</th>
+                  <th style="text-align:center;">${L('جرد المخزن الفعلي', 'Store Count')}</th>
+                  <th style="text-align:center;">${L('الفرق', 'Variance')}</th>
+                  <th style="text-align:center;">${L('الحالة', 'Status')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows.map((r, i) => {
+                  let stTxt = L('متوفر', 'OK'), bg = '#dcfce7', fg = '#166534';
+                  if (r.hasPhys && r.variance < 0) { stTxt = L('عجز / فرق', 'Shortage'); bg = '#fee2e2'; fg = '#991b1b'; }
+                  else if (r.hasPhys && r.variance === 0) { stTxt = L('مطابق', 'Matched'); bg = '#dcfce7'; fg = '#166534'; }
+                  else if (r.hasPhys && r.variance > 0) { stTxt = L('زيادة', 'Surplus'); bg = '#dbeafe'; fg = '#1e40af'; }
+                  else if (r.isLow) { stTxt = L('منخفض', 'Low'); bg = '#fef3c7'; fg = '#92400e'; }
+                  return `
+                    <tr>
+                      <td style="text-align:center;">${i + 1}</td>
+                      <td style="font-weight:700;">${esc(r.name)}</td>
+                      <td style="text-align:center;">${esc(r.unit)}</td>
+                      <td style="text-align:center;">${r.opening}</td>
+                      <td style="text-align:center;">${r.added}</td>
+                      <td style="text-align:center;">${r.usedToday}</td>
+                      <td style="text-align:center;font-weight:700;">${r.usedTotal}</td>
+                      <td style="text-align:center;font-weight:800;color:#0f296b;">${r.systemRemaining}</td>
+                      <td style="text-align:center;">${r.hasPhys ? r.physical : '—'}</td>
+                      <td style="text-align:center;font-weight:700;color:${r.hasPhys && r.variance < 0 ? '#991b1b' : '#0f172a'};">${r.hasPhys ? (r.variance > 0 ? `+${r.variance}` : r.variance) : '—'}</td>
+                      <td style="text-align:center;"><span class="print-badge" style="background:${bg};color:${fg};">${stTxt}</span></td>
+                    </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+
+            ${isAdmin() ? `<div style="margin-top:12px; padding:10px; border:1px solid #93c5fd; background:#eff6ff; border-radius:8px; font-size:12px; display:flex; justify-content:space-between;"><strong>${L('إجمالي قيمة الرصيد المتبقي:', 'Total Remaining Stock Value:')}</strong><strong>${money(totalRemVal)}</strong></div>` : ''}
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:36px; margin-top:28px; font-size:11px; text-align:center;" class="print-page-break">
+              <div><div style="border-bottom:1px solid #64748b; height:28px; margin-bottom:6px;"></div><strong>${L('أمين المخزن (Storekeeper)', 'Storekeeper')}</strong></div>
+              <div><div style="border-bottom:1px solid #64748b; height:28px; margin-bottom:6px;"></div><strong>${L('إدارة المشروع / Project Engineer', 'Project Engineer')}</strong><br/>${esc(db.admin.fullName)}</div>
+            </div>
+          </div>
+        `;
+        document.body.classList.add('printing-report');
+        setTimeout(() => { window.print(); setTimeout(() => document.body.classList.remove('printing-report'), 500); }, 120);
+      }
+
+      function openAddStockModal(p) {
+        openModal(L('إضافة مادة جديدة للستور ستوك', 'Add Material to Store Stock'), `
+          <form id="addStkForm" class="space-y-3 text-xs sm:text-sm">
+            <input name="name" required placeholder="${L('اسم المادة (مثال: مونة إصلاح خرسانة 25 كجم)', 'Material Name')}" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>
+            <div class="grid grid-cols-2 gap-2">
+              <input name="unit" required placeholder="${L('الوحدة (شيكارة / طقم / لتر)', 'Unit (Bag / Set / L)')}" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>
+              <input name="stockQty" type="number" step="0.01" min="0" required placeholder="${L('الرصيد الابتدائي المتوفر', 'Opening Stock Qty')}" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] font-bold"/>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <input name="minStock" type="number" step="0.01" min="0" value="0" placeholder="${L('حد التنبيه (اختياري)', 'Low Stock Alert')}" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>
+              ${isAdmin() ? `<input name="unitCost" type="number" step="0.01" min="0" value="0" placeholder="${L(`سعر الوحدة (${esc(db.currency)})`, `Unit Price (${esc(db.currency)})`)}" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]"/>` : ''}
+            </div>
+            <button type="submit" class="marine-btn w-full py-2.5 rounded-xl font-bold cursor-pointer">✓ ${L('حفظ في Store Stock', 'Save to Store Stock')}</button>
+          </form>
+        `);
+        document.getElementById('addStkForm').onsubmit = (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          p.materialsCatalog.push({
+            id: `mat-${Date.now()}`,
+            name: String(fd.get('name') || '').trim(),
+            unit: String(fd.get('unit') || '').trim(),
+            unitCost: parseFloat(fd.get('unitCost')) || 0,
+            stockQty: parseFloat(fd.get('stockQty')) || 0,
+            addedQty: 0,
+            minStock: parseFloat(fd.get('minStock')) || 0,
+            physicalCount: ''
+          });
+          saveDB(); closeModal(); renderAll();
+          toast(L('تمت إضافة المادة للستور ستوك', 'Material added to Store Stock'));
+        };
+      }
+
+      function renderStoreStockScreen(main, p) {
+        ensureStoreStockData(p);
+        const rows = computeStoreStockRows(p, ui.stockDate);
+        const shortagesCount = rows.filter(r => r.hasPhys && r.variance < 0).length;
+        const lowCount = rows.filter(r => r.isLow).length;
+        const totalRemVal = rows.reduce((a, x) => a + x.remainingValue, 0);
+
+        main.innerHTML = `
+          ${backBar(L(`العودة لأيقونات ${p.name}`, `Back to ${p.name}`))}
+          <div class="space-y-4">
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base sm:text-lg font-bold text-[#0f766e] dark:text-teal-300">🏪 Store Stock — ${L('الرصيد المتبقي ومراقبة المخزن', 'Stock Balance & Audit Control')}</h2>
+                <p class="text-xs text-[var(--muted-foreground)]">${L('مرتبط تلقائياً بـ Materials Used: يطرح المستخدم يومياً من الرصيد المتوفر ويكشف أي عجز أو فرق مع أمين المخزن', 'Auto-linked to Materials Used: deducts daily usage and flags any variance vs. storekeeper count')}</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <input id="stockDateInp" type="date" value="${esc(ui.stockDate)}" class="px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-mono font-bold"/>
+                <button id="btnPrintStock" type="button" class="px-3.5 py-2 rounded-xl border border-[var(--border)] text-xs font-bold cursor-pointer hover:bg-[var(--background)]">🖨️ ${L('طباعة شيت المتبقي', 'Print Sheet')}</button>
+                ${isAdmin() ? `<button id="btnAddStockItem" type="button" class="marine-btn px-4 py-2 rounded-xl text-xs font-bold cursor-pointer">${L('+ إضافة صنف للمخزن', '+ Add Stock Item')}</button>` : ''}
+              </div>
+            </div>
+
+            <!-- Summary KPIs -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+              <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3">
+                <div class="text-[11px] text-[var(--muted-foreground)]">${L('إجمالي الأصناف', 'Total Items')}</div>
+                <div class="text-xl font-extrabold">${rows.length}</div>
+              </div>
+              <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-3">
+                <div class="text-[11px] text-amber-700">${L('مواد منخفضة (قربت تخلص)', 'Low Stock Alerts')}</div>
+                <div class="text-xl font-extrabold text-amber-700">${lowCount}</div>
+              </div>
+              <div class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-3">
+                <div class="text-[11px] text-red-700">${L('عجز / فروقات المخزن', 'Shortage Variances')}</div>
+                <div class="text-xl font-extrabold text-red-700">${shortagesCount}</div>
+              </div>
+              ${isAdmin() ? `
+              <div class="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3">
+                <div class="text-[11px] text-emerald-700">${L('قيمة الرصيد المتبقي', 'Remaining Value')}</div>
+                <div class="text-base font-extrabold text-emerald-700 tabular-nums">${money(totalRemVal)}</div>
+              </div>` : ''}
+            </div>
+
+            <!-- Live Reconciliation Table -->
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden shadow-sm">
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs">
+                  <thead class="bg-[#0f296b] text-white">
+                    <tr>
+                      <th class="p-2.5 text-center w-9">#</th>
+                      <th class="p-2.5 text-start min-w-[160px]">${L('اسم المادة', 'Material')}</th>
+                      <th class="p-2.5 text-center whitespace-nowrap">${L('الوحدة', 'Unit')}</th>
+                      <th class="p-2.5 text-center whitespace-nowrap">${L('الرصيد الابتدائي', 'Opening')}</th>
+                      <th class="p-2.5 text-center whitespace-nowrap">${L('وارد إضافي (+)', 'Restock (+)')}</th>
+                      <th class="p-2.5 text-center whitespace-nowrap">${L('مستخدم اليوم', 'Used Today')}</th>
+                      <th class="p-2.5 text-center whitespace-nowrap">${L('إجمالي المستخدم', 'Total Used')}</th>
+                      <th class="p-2.5 text-center whitespace-nowrap bg-[#1d4ed8]">${L('المتبقي بالنظام', 'System Rem.')}</th>
+                      <th class="p-2.5 text-center whitespace-nowrap">${L('الفعلي بالمخزن', 'Store Count')}</th>
+                      <th class="p-2.5 text-center whitespace-nowrap">${L('الفرق', 'Variance')}</th>
+                      <th class="p-2.5 text-center whitespace-nowrap">${L('الحالة', 'Status')}</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-[var(--border)]">
+                    ${rows.map((r, i) => {
+                      let badgeCls = 'bg-emerald-100 text-emerald-800', badgeTxt = L('متوفر', 'OK');
+                      if (r.hasPhys && r.variance < 0) { badgeCls = 'bg-red-100 text-red-800'; badgeTxt = L('⚠ عجز / فرق', '⚠ Shortage'); }
+                      else if (r.hasPhys && r.variance === 0) { badgeCls = 'bg-emerald-100 text-emerald-800'; badgeTxt = L('✓ مطابق', '✓ Matched'); }
+                      else if (r.hasPhys && r.variance > 0) { badgeCls = 'bg-blue-100 text-blue-800'; badgeTxt = L('زيادة', 'Surplus'); }
+                      else if (r.isLow) { badgeCls = 'bg-amber-100 text-amber-800'; badgeTxt = L('منخفض', 'Low'); }
+                      return `
+                        <tr class="row-hover ${r.hasPhys && r.variance < 0 ? 'bg-red-50/40 dark:bg-red-950/15' : ''}" data-matid="${esc(r.id)}">
+                          <td class="p-2 text-center font-bold">${i + 1}</td>
+                          <td class="p-2 font-bold">${esc(r.name)}</td>
+                          <td class="p-2 text-center">${esc(r.unit)}</td>
+                          <td class="p-1.5 text-center">
+                            ${isAdmin() ? `<input type="number" step="0.01" min="0" data-sfield="stockQty" value="${r.opening}" class="w-20 px-1.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-center font-bold tabular-nums"/>` : `<span class="font-bold tabular-nums">${r.opening}</span>`}
+                          </td>
+                          <td class="p-1.5 text-center">
+                            ${isAdmin() ? `<input type="number" step="0.01" min="0" data-sfield="addedQty" value="${r.added}" class="w-20 px-1.5 py-1.5 rounded-lg bg-[var(--background)] border border-blue-300 text-center font-bold text-[#2563eb] tabular-nums"/>` : `<span class="font-bold text-[#2563eb] tabular-nums">${r.added}</span>`}
+                          </td>
+                          <td class="p-2 text-center tabular-nums">${r.usedToday}</td>
+                          <td class="p-2 text-center font-bold text-amber-700 tabular-nums">${r.usedTotal}</td>
+                          <td class="p-2 text-center font-extrabold text-sm text-[#0f296b] dark:text-blue-300 bg-blue-50/60 dark:bg-blue-950/20 tabular-nums">${r.systemRemaining}</td>
+                          <td class="p-1.5 text-center">
+                            ${isAdmin() ? `<input type="number" step="0.01" min="0" data-sfield="physicalCount" value="${r.hasPhys ? r.physical : ''}" placeholder="—" class="w-20 px-1.5 py-1.5 rounded-lg bg-[var(--background)] border border-teal-400 text-center font-bold tabular-nums"/>` : `<span>${r.hasPhys ? r.physical : '—'}</span>`}
+                          </td>
+                          <td class="p-2 text-center font-extrabold tabular-nums ${r.hasPhys && r.variance < 0 ? 'text-red-600' : (r.hasPhys && r.variance > 0 ? 'text-blue-600' : '')}">
+                            ${r.hasPhys ? (r.variance > 0 ? `+${r.variance}` : r.variance) : '—'}
+                          </td>
+                          <td class="p-2 text-center whitespace-nowrap">
+                            <span class="px-2 py-0.5 rounded-full font-bold text-[11px] ${badgeCls}">${badgeTxt}</span>
+                          </td>
+                        </tr>`;
+                    }).join('') || `<tr><td colspan="11" class="p-8 text-center text-[var(--muted-foreground)]">${L('لا توجد مواد في Store Stock بعد. اضغط «+ إضافة صنف للمخزن» للبدء.', 'No items in Store Stock yet. Click "+ Add Stock Item" to start.')}</td></tr>`}
+                  </tbody>
+                </table>
+              </div>
+              <div class="p-3.5 border-t border-[var(--border)] surface-subtle text-[11px] text-[var(--muted-foreground)]">
+                ${L('المعادلة: المتبقي بالنظام = (الرصيد الابتدائي + الوارد الإضافي) − إجمالي المستخدم. أدخل رقم «الفعلي بالمخزن» عند الجرد ليظهر لك أي عجز أو فرق تلقائياً.', 'Formula: System Remaining = (Opening + Restock) − Total Used. Enter "Store Count" during audit to flag any shortage or variance instantly.')}
+              </div>
+            </div>
+          </div>
+        `;
+
+        document.getElementById('btnBackHub').onclick = () => { ui.screen = 'hub'; renderAll(); };
+        document.getElementById('stockDateInp').onchange = (e) => { ui.stockDate = e.target.value || today(); renderAll(); };
+        document.getElementById('btnPrintStock').onclick = () => printStoreStockSheet(p, rows, ui.stockDate);
+        const btnAdd = document.getElementById('btnAddStockItem');
+        if (btnAdd) btnAdd.onclick = () => openAddStockModal(p);
+
+        main.querySelectorAll('tr[data-matid] [data-sfield]').forEach(el => {
+          el.onchange = () => {
+            const mid = el.closest('tr').dataset.matid;
+            const item = p.materialsCatalog.find(x => x.id === mid);
+            if (!item) return;
+            const f = el.dataset.sfield;
+            if (f === 'physicalCount') {
+              item.physicalCount = el.value === '' ? '' : parseFloat(el.value);
+            } else {
+              item[f] = parseFloat(el.value) || 0;
+            }
+            saveDB();
+            renderAll();
+            toast(L('تم تحديث رصيد المخزن', 'Store stock updated'));
+          };
+        });
       }
 
       // ============================================================
