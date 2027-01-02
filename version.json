@@ -1,7 +1,7 @@
 {
-  "version": "2027.01.02.2",
+  "version": "2027.01.02.3",
   "releasedAt": "2027-01-02",
   "mandatory": true,
-  "notesAr": "دعم مفاتيح Supabase الجديدة (sb_publishable_) في المزامنة السحابية.",
-  "notesEn": "Added support for new Supabase publishable keys (sb_publishable_) in cloud sync."
+  "notesAr": "تحسين الربط السحابي: حفظ تلقائي عند الرفع/السحب وعرض سبب أي خطأ من Supabase وتحديث حالة الربط فوراً.",
+  "notesEn": "Improved cloud sync: auto-save before push/pull, show detailed Supabase errors, and live configured badge."
 }

@@ -675,6 +675,38 @@
         return headers;
       }
 
+      async function readSupabaseError(res) {
+        try {
+          const txt = await res.text();
+          if (!txt) return `HTTP ${res.status}`;
+          try {
+            const j = JSON.parse(txt);
+            const msg = j.message || j.error_description || j.error || j.hint || '';
+            return msg ? `HTTP ${res.status}: ${String(msg).slice(0, 140)}` : `HTTP ${res.status}`;
+          } catch (_) {
+            return `HTTP ${res.status}: ${txt.slice(0, 120)}`;
+          }
+        } catch (_) {
+          return `HTTP ${res.status}`;
+        }
+      }
+
+      function showCloudDiag(msg, isErr = false) {
+        const el = document.getElementById('cloudDiagMsg');
+        if (!el) return;
+        if (!msg) { el.classList.add('hidden'); el.textContent = ''; return; }
+        el.textContent = msg;
+        el.className = `text-[11px] font-medium px-2.5 py-1.5 rounded-lg ${isErr ? 'badge-error' : 'badge-success'}`;
+      }
+
+      function refreshCloudCfgBadge() {
+        const b = document.getElementById('cloudCfgBadge');
+        if (!b) return;
+        const ok = isCloudConfigured();
+        b.className = `${ok ? 'badge-success' : 'badge-neutral'} text-xs font-semibold px-2 py-0.5 rounded-full`;
+        b.textContent = ok ? (appLang === 'en' ? 'Configured' : 'مضبوط') : (appLang === 'en' ? 'Local only' : 'محلي فقط');
+      }
+
       async function pushToCloud(silent = false) {
         if (!isCloudConfigured() || cloudBusy) return false;
         cloudBusy = true;
@@ -693,16 +725,21 @@
               updated_at: new Date().toISOString()
             }])
           });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          if (!res.ok) throw new Error(await readSupabaseError(res));
           cloudCfg.lastSync = nowStamp().slice(0, 16);
           saveCloudCfg();
           updateCloudPill('ok');
-          if (!silent) toast(appLang === 'en' ? 'Data pushed to Cloud successfully' : 'تم رفع البيانات للسحابة بنجاح');
+          refreshCloudCfgBadge();
+          const okMsg = appLang === 'en' ? 'Data pushed to Cloud successfully ✓' : 'تم رفع البيانات للسحابة بنجاح ✓';
+          showCloudDiag(okMsg, false);
+          if (!silent) toast(okMsg);
           cloudBusy = false;
           return true;
         } catch (err) {
           updateCloudPill('error');
-          if (!silent) toast((appLang === 'en' ? 'Cloud push failed: ' : 'تعذر الرفع للسحابة: ') + err.message, 'error');
+          const errMsg = (appLang === 'en' ? 'Cloud push failed: ' : 'تعذر الرفع للسحابة: ') + err.message;
+          showCloudDiag(errMsg, true);
+          if (!silent) toast(errMsg, 'error');
           cloudBusy = false;
           return false;
         }
@@ -717,7 +754,7 @@
           const res = await fetch(`${base}/rest/v1/marine_pm_state?id=eq.${encodeURIComponent(cloudCfg.workspaceId)}&select=payload,updated_at`, {
             headers: buildSupabaseHeaders()
           });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          if (!res.ok) throw new Error(await readSupabaseError(res));
           const rows = await res.json();
           if (Array.isArray(rows) && rows[0] && rows[0].payload && Array.isArray(rows[0].payload.projects)) {
             db = rows[0].payload;
@@ -725,11 +762,17 @@
             cloudCfg.lastSync = nowStamp().slice(0, 16);
             saveCloudCfg();
             updateCloudPill('ok');
+            refreshCloudCfgBadge();
             renderAll();
-            if (!silent) toast(appLang === 'en' ? 'Synced latest data from Cloud' : 'تم سحب أحدث البيانات من السحابة');
+            const okMsg = appLang === 'en' ? 'Synced latest data from Cloud ✓' : 'تم سحب أحدث البيانات من السحابة ✓';
+            showCloudDiag(okMsg, false);
+            if (!silent) toast(okMsg);
           } else {
             updateCloudPill('ok');
-            if (!silent) toast(appLang === 'en' ? 'Cloud table is empty — click Push first' : 'الجدول السحابي فارغ — اضغط رفع البيانات أولاً', 'warning');
+            refreshCloudCfgBadge();
+            const wMsg = appLang === 'en' ? 'Cloud table is empty — click Push first' : 'الجدول السحابي فارغ — اضغط رفع البيانات أولاً';
+            showCloudDiag(wMsg, false);
+            if (!silent) toast(wMsg, 'warning');
           }
           cloudBusy = false;
           return true;
@@ -4588,7 +4631,7 @@ CREATE POLICY "allow_anon_rw" ON marine_pm_state
             <div class="space-y-3 pb-4 border-b border-[var(--border)]">
               <div class="flex items-center justify-between gap-2">
                 <div class="font-bold text-sm text-[#2563eb]">${appLang === 'en' ? 'Cloud Database Sync (Supabase)' : 'ربط قاعدة البيانات السحابية (Supabase)'}</div>
-                <span class="${isCloudConfigured() ? 'badge-success' : 'badge-neutral'} text-xs font-semibold px-2 py-0.5 rounded-full">
+                <span id="cloudCfgBadge" class="${isCloudConfigured() ? 'badge-success' : 'badge-neutral'} text-xs font-semibold px-2 py-0.5 rounded-full">
                   ${isCloudConfigured() ? (appLang === 'en' ? 'Configured' : 'مضبوط') : (appLang === 'en' ? 'Local only' : 'محلي فقط')}
                 </span>
               </div>
@@ -4607,6 +4650,7 @@ CREATE POLICY "allow_anon_rw" ON marine_pm_state
                     <span>${appLang === 'en' ? 'Auto-sync on changes' : 'مزامنة تلقائية عند الحفظ'}</span>
                   </label>
                 </div>
+                <div id="cloudDiagMsg" class="hidden"></div>
                 <div class="flex flex-wrap gap-2 pt-1">
                   <button type="submit" class="marine-btn px-3.5 py-2 rounded-lg font-bold cursor-pointer">${appLang === 'en' ? 'Save Cloud Config' : 'حفظ الربط السحابي'}</button>
                   <button id="btnCloudPush" type="button" class="px-3.5 py-2 rounded-lg font-bold border border-[var(--border)] surface-hover cursor-pointer">${appLang === 'en' ? 'Push Data ↑' : 'رفع البيانات ↑'}</button>
@@ -4631,18 +4675,22 @@ CREATE POLICY "allow_anon_rw" ON marine_pm_state
         renderOwnerAvatar(document.getElementById('modalAvatar'));
         document.getElementById('btnUpAv').onclick = () => document.getElementById('ownerPhotoInput').click();
         document.getElementById('asf').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); db.admin.username = fd.get('username'); db.admin.password = fd.get('password'); db.currency = fd.get('currency'); saveDB(); closeModal(); renderAll(); toast(appLang === 'en' ? 'Saved' : 'تم الحفظ'); };
-        document.getElementById('cloudForm').onsubmit = (e) => {
-          e.preventDefault();
+        const readCloudInputs = () => {
           cloudCfg.url = document.getElementById('cloudUrl').value.trim();
           cloudCfg.anonKey = document.getElementById('cloudKey').value.trim();
           cloudCfg.workspaceId = document.getElementById('cloudWs').value.trim() || 'marine-pm-main';
           cloudCfg.autoSync = document.getElementById('cloudAuto').checked;
           saveCloudCfg();
           updateCloudPill();
+          refreshCloudCfgBadge();
+        };
+        document.getElementById('cloudForm').onsubmit = (e) => {
+          e.preventDefault();
+          readCloudInputs();
           toast(appLang === 'en' ? 'Cloud configuration saved' : 'تم حفظ إعدادات الربط السحابي');
         };
-        document.getElementById('btnCloudPush').onclick = () => pushToCloud(false);
-        document.getElementById('btnCloudPull').onclick = () => pullFromCloud(false);
+        document.getElementById('btnCloudPush').onclick = () => { readCloudInputs(); pushToCloud(false); };
+        document.getElementById('btnCloudPull').onclick = () => { readCloudInputs(); pullFromCloud(false); };
         document.getElementById('btnCopySql').onclick = () => {
           if (navigator.clipboard) navigator.clipboard.writeText(sqlSnippet);
           toast(appLang === 'en' ? 'SQL copied' : 'تم نسخ كود SQL');
@@ -4841,7 +4889,7 @@ CREATE POLICY "allow_anon_rw" ON marine_pm_state
       // ============================================================
       // MANDATORY UPDATE ENGINE (No Reinstall Required — iOS/Android)
       // ============================================================
-      const APP_VERSION = '2027.01.02.2';
+      const APP_VERSION = '2027.01.02.3';
       let pendingRemoteVersion = null;
 
       async function performHardAppUpdate(targetVer) {
