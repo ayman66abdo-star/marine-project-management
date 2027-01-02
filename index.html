@@ -666,6 +666,15 @@
         }
       }
 
+      function buildSupabaseHeaders(extra = {}) {
+        const key = String(cloudCfg.anonKey || '').trim();
+        const headers = { 'apikey': key, ...extra };
+        if (key && !key.startsWith('sb_publishable_')) {
+          headers['Authorization'] = `Bearer ${key}`;
+        }
+        return headers;
+      }
+
       async function pushToCloud(silent = false) {
         if (!isCloudConfigured() || cloudBusy) return false;
         cloudBusy = true;
@@ -674,12 +683,10 @@
           const base = cloudCfg.url.replace(/\/+$/, '');
           const res = await fetch(`${base}/rest/v1/marine_pm_state`, {
             method: 'POST',
-            headers: {
+            headers: buildSupabaseHeaders({
               'Content-Type': 'application/json',
-              'apikey': cloudCfg.anonKey,
-              'Authorization': `Bearer ${cloudCfg.anonKey}`,
               'Prefer': 'resolution=merge-duplicates,return=minimal'
-            },
+            }),
             body: JSON.stringify([{
               id: cloudCfg.workspaceId,
               payload: db,
@@ -708,10 +715,7 @@
         try {
           const base = cloudCfg.url.replace(/\/+$/, '');
           const res = await fetch(`${base}/rest/v1/marine_pm_state?id=eq.${encodeURIComponent(cloudCfg.workspaceId)}&select=payload,updated_at`, {
-            headers: {
-              'apikey': cloudCfg.anonKey,
-              'Authorization': `Bearer ${cloudCfg.anonKey}`
-            }
+            headers: buildSupabaseHeaders()
           });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const rows = await res.json();
@@ -4837,7 +4841,7 @@ CREATE POLICY "allow_anon_rw" ON marine_pm_state
       // ============================================================
       // MANDATORY UPDATE ENGINE (No Reinstall Required — iOS/Android)
       // ============================================================
-      const APP_VERSION = '2027.01.02.1';
+      const APP_VERSION = '2027.01.02.2';
       let pendingRemoteVersion = null;
 
       async function performHardAppUpdate(targetVer) {
